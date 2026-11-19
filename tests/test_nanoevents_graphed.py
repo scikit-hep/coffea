@@ -568,6 +568,43 @@ def test_a_cross_reference_after_a_varied_filter_matches_eager(nanoaod):
         assert _equal(got, reduce_to_lists([matched_gen(eager, ak, scale)])), label
 
 
+def _in_two_steps(tests_directory):
+    path = os.path.join(tests_directory, "samples", "nano_dy.root")
+    files = {path: {"object_path": "Events", "steps": [[0, 20], [20, 40]]}}
+    return NanoEventsFactory.from_root(
+        files, schemaclass=NanoAODSchema, mode="graphed"
+    ).events()
+
+
+@pytest.mark.parametrize(
+    "analysis",
+    [
+        lambda events, xp: events.GenPart.parent.pdgId,
+        lambda events, xp: _busy(events).GenPart.parent.pdgId,
+    ],
+    ids=["unfiltered", "filtered"],
+)
+def test_materialize_resolves_a_cross_reference_in_every_partition(
+    tests_directory, nanoaod, analysis
+):
+    events = _in_two_steps(tests_directory)
+    _, eager = nanoaod
+    got = events.session.materialize(analysis(events, gak))
+    assert _equal(ak.to_list(got), ak.to_list(analysis(eager, ak)))
+
+
+def test_a_sample_spanning_partitions_refuses_a_cross_reference(
+    tests_directory, nanoaod
+):
+    events = _in_two_steps(tests_directory)
+    _, eager = nanoaod
+    parents = events.GenPart.parent.pdgId
+    got = graphed.materialize(parents, entries=20)
+    assert _equal(ak.to_list(got), ak.to_list(eager[:20].GenPart.parent.pdgId))
+    with pytest.raises(ValueError, match="span 2 partitions"):
+        graphed.materialize(parents, entries=30)
+
+
 @pytest.mark.parametrize(
     "misaligned",
     [
