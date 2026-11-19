@@ -407,6 +407,32 @@ def test_nanoaod_parameters_match_eager_at_every_node(nanoaod):
     assert {k: v for k, v in actual.items() if v != expected[k]} == {}
 
 
+def test_branch_typenames_reach_the_schema_off_the_outer_list():
+    seen = {}
+
+    class Capture(BaseSchema):
+        def __init__(self, base_form, *args):
+            seen.update(base_form["typenames"])
+            super().__init__(base_form)
+
+    typename = "vector<edm4hep::MCParticleData>"
+    form = ak.forms.RecordForm(
+        [
+            ak.forms.ListOffsetForm(
+                "i64",
+                ak.forms.NumpyForm("float32"),
+                parameters={"__doc__": "doc", "typename": typename},
+            ),
+            ak.forms.NumpyForm("int32"),
+        ],
+        ["MCParticles", "nothing"],
+    )
+    lform, _ = _map_schema_uproot(schemaclass=Capture)(form)
+    assert seen == {"MCParticles": typename, "nothing": "unknown"}
+    assert lform.content("MCParticles").parameters == {}
+    assert lform.content("MCParticles").content.parameters["typename"] == typename
+
+
 # ---- parity, through a plan -------------------------------------------------------------------
 @pytest.mark.parametrize("steps_per_file", [1, 2])
 @pytest.mark.parametrize(
