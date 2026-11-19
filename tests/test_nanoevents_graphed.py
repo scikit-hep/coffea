@@ -388,6 +388,25 @@ def test_ak_on_deferred_events_records_like_gak(nanoaod, analysis):
     assert_same(events.session.materialize(recorded), analysis(eager, ak))
 
 
+def _parameters_by_node(layout, path=""):
+    yield path, layout.parameters
+    if isinstance(layout, ak.contents.RecordArray):
+        for field in layout.fields:
+            yield from _parameters_by_node(layout.content(field), f"{path}.{field}")
+    elif hasattr(layout, "content"):
+        yield from _parameters_by_node(
+            layout.content, f"{path}/{type(layout).__name__}"
+        )
+
+
+def test_nanoaod_parameters_match_eager_at_every_node(nanoaod):
+    events, eager = nanoaod
+    actual = dict(_parameters_by_node(events.session.materialize(events).layout))
+    expected = dict(_parameters_by_node(eager.layout))
+    assert actual.keys() == expected.keys()
+    assert {k: v for k, v in actual.items() if v != expected[k]} == {}
+
+
 # ---- parity, through a plan -------------------------------------------------------------------
 @pytest.mark.parametrize("steps_per_file", [1, 2])
 @pytest.mark.parametrize(
