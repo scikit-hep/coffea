@@ -102,6 +102,12 @@ class GraphedNanoBackend(AwkwardBackend):
     def array_type(self):
         return GraphedNanoArray
 
+    def rows_unaligned(self, op, params):
+        # a cross-reference takes from the chunk's whole collection with an index of any row subset
+        return (
+            op == "method" and params.get("method") == "_apply_global_index"
+        ) or super().rows_unaligned(op, params)
+
 
 def record_on(backend, opener):
     """The keyword a graphed read records with: ``session=`` the current Session, else ``backend=``.
