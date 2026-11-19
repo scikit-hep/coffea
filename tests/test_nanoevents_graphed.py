@@ -490,7 +490,7 @@ def x_parent_parent(events, xp):
 
 
 def x_distinct_parent(events, xp):
-    return _busy(events).GenPart.distinctParent.pdgId
+    return a_gen_distinct_parent(_busy(events), xp)
 
 
 def x_filtered_twice(events, xp):
@@ -506,9 +506,9 @@ CROSSREFS_AFTER_FILTER = [
 ]
 
 
-def _crossref_plan(events, analysis, **kwargs):
+def _plan(output, **kwargs):
     return graphed.aggregate_plan(
-        analysis(events, gak),
+        output,
         reduce=reduce_to_lists,
         combine=combine_lists,
         empty=no_lists,
@@ -517,12 +517,11 @@ def _crossref_plan(events, analysis, **kwargs):
     )
 
 
-@pytest.mark.parametrize("opt_level", [0, None], ids=["opt0", "fused"])
+@pytest.mark.parametrize("kwargs", [{"opt_level": 0}, {}], ids=["opt0", "fused"])
 @pytest.mark.parametrize("analysis", CROSSREFS_AFTER_FILTER, ids=lambda a: a.__name__)
-def test_a_cross_reference_after_a_filter_matches_eager(nanoaod, analysis, opt_level):
+def test_a_cross_reference_after_a_filter_matches_eager(nanoaod, analysis, kwargs):
     events, eager = nanoaod
-    kwargs = {} if opt_level is None else {"opt_level": opt_level}
-    got = SequentialRunner().run(_crossref_plan(events, analysis, **kwargs)).value
+    got = SequentialRunner().run(_plan(analysis(events, gak), **kwargs)).value
     assert _equal(got, reduce_to_lists([analysis(eager, ak)]))
 
 
@@ -533,7 +532,7 @@ def test_a_cross_reference_after_a_filter_runs_on_a_process_pool(nanoaod):
         "method", {"method": "_apply_global_index"}
     )
     with local.ProcessPoolExecutor(max_workers=2) as pool:
-        got = pool.run(_crossref_plan(events, x_matched_gen)).value
+        got = pool.run(_plan(x_matched_gen(events, gak))).value
     assert _equal(got, reduce_to_lists([x_matched_gen(eager, ak)]))
 
 
@@ -563,7 +562,7 @@ def test_a_cross_reference_after_a_varied_filter_matches_eager(nanoaod):
 
     varied = matched_gen(events, gak)
     for label, scale in scales.items():
-        plan = _crossref_plan(events, lambda events, xp: universe(varied, label))
+        plan = _plan(universe(varied, label))
         got = SequentialRunner().run(plan).value
         assert _equal(got, reduce_to_lists([matched_gen(eager, ak, scale)])), label
 
@@ -579,8 +578,8 @@ def _in_two_steps(tests_directory):
 @pytest.mark.parametrize(
     "analysis",
     [
-        lambda events, xp: events.GenPart.parent.pdgId,
-        lambda events, xp: _busy(events).GenPart.parent.pdgId,
+        lambda events: events.GenPart.parent.pdgId,
+        lambda events: _busy(events).GenPart.parent.pdgId,
     ],
     ids=["unfiltered", "filtered"],
 )
@@ -589,8 +588,8 @@ def test_materialize_resolves_a_cross_reference_in_every_partition(
 ):
     events = _in_two_steps(tests_directory)
     _, eager = nanoaod
-    got = events.session.materialize(analysis(events, gak))
-    assert _equal(ak.to_list(got), ak.to_list(analysis(eager, ak)))
+    got = events.session.materialize(analysis(events))
+    assert _equal(ak.to_list(got), ak.to_list(analysis(eager)))
 
 
 def test_a_sample_spanning_partitions_refuses_a_cross_reference(
@@ -617,7 +616,7 @@ def test_other_ops_on_a_filtered_and_an_unfiltered_array_still_refuse(
     nanoaod, misaligned
 ):
     events, _ = nanoaod
-    plan = _crossref_plan(events, lambda events, xp: misaligned(events))
+    plan = _plan(misaligned(events))
     with pytest.raises(graphed.errors.StageError, match="different row sets"):
         SequentialRunner().run(plan)
 
