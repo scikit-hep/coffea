@@ -403,8 +403,7 @@ def test_nanoaod_parameters_match_eager_at_every_node(nanoaod):
     events, eager = nanoaod
     actual = dict(_parameters_by_node(events.session.materialize(events).layout))
     expected = dict(_parameters_by_node(eager.layout))
-    assert actual.keys() == expected.keys()
-    assert {k: v for k, v in actual.items() if v != expected[k]} == {}
+    assert actual == expected
 
 
 def test_branch_typenames_reach_the_schema_off_the_outer_list():

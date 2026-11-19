@@ -172,16 +172,12 @@ class _map_schema_uproot(_map_schema_base):
             )
             if is_record:
                 record_fields.add(field)
-            # uproot puts the branch doc on its outermost node; _lazify_form places it on the leaves
-            parameters = dict(iform["parameters"])
-            docstr = parameters.pop("__doc__", None)
-            typestr = parameters.pop("typename", None)
-            iform["parameters"] = parameters
+            typestr = iform["parameters"].get("typename")
             branch_typenames[field] = "unknown" if typestr is None else typestr
             branch_forms[field] = _lazify_form(
                 iform,
                 f"{field},!load",
-                docstr=docstr,
+                docstr=iform["parameters"].get("__doc__"),
                 typestr=typestr,
                 path=field if is_record else None,
             )
@@ -196,7 +192,7 @@ class _map_schema_uproot(_map_schema_base):
             },
             "form_key": None,
         }
-        # typename is popped off the outer node above, so schemas read it here as in eager mode
+        # _lazify_form takes typename off the outer node, where schemas without typenames look
         lform["typenames"] = form.parameters.get("typenames") or branch_typenames
         lform.update(self.base_form_extras)
 
