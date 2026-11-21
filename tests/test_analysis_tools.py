@@ -2578,3 +2578,19 @@ def test_packed_selection_graphed():
     for summary in (lazy.nminusone, lazy.cutflow):
         with pytest.raises(NotImplementedError, match="gak.sum"):
             summary("lo", "hi")
+
+
+def test_packed_selection_is_not_held_past_its_instance():
+    import gc
+    import weakref
+
+    from coffea.analysis_tools import PackedSelection
+
+    sel = PackedSelection()
+    sel.add("fizz", np.arange(10) % 3 == 0)
+    first = sel.all("fizz")
+    assert np.array_equal(sel.all("fizz"), first)
+    held = weakref.ref(sel)
+    del sel, first
+    gc.collect()
+    assert held() is None
