@@ -1363,7 +1363,7 @@ def test_corrected_jets_factory_empty_record_message():
 
 @pytest.mark.parametrize("pt_gen_entry", ["omit", "none"])
 def test_corrected_jets_factory_stochastic_jer(pt_gen_entry):
-    import dask_awkward as dak
+    dak = pytest.importorskip("dask_awkward")
 
     from coffea.jetmet_tools import CorrectedJetsFactory, JECStack
 
