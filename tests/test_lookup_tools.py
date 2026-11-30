@@ -460,6 +460,18 @@ def test_pileup_json_named_no_nametable_corruption():
     assert list(out) == [25.0, 30.0, 12.0]
 
 
+def test_doublecrystalball_large_m():
+    from coffea.lookup_tools.doublecrystalball import doublecrystalball
+
+    args = (1.0, 1.0, 150.0, 150.0)
+    # reference values from numerical integration of the density
+    assert doublecrystalball.ppf([0.05, 0.5, 0.95], *args) == pytest.approx(
+        [-2.443054045, 0.0, 2.443054045], abs=1e-8
+    )
+    assert doublecrystalball.pdf(2.0, *args) == pytest.approx(0.07634290684)
+    assert doublecrystalball.cdf(-2.443054045, *args) == pytest.approx(0.05)
+
+
 def test_rochester(tests_directory):
     dak = pytest.importorskip("dask_awkward")
     rochester_data = lookup_tools.txt_converters.convert_rochester_file(
