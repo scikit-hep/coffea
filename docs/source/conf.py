@@ -114,6 +114,7 @@ default_role = "any"
 #
 pygments_style = "sphinx"
 html_theme = "pydata_sphinx_theme"
+html_title = f"{project} {version}"
 todo_include_todos = False
 htmlhelp_basename = "coffeadoc"
 
