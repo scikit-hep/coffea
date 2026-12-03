@@ -10,6 +10,29 @@ if sys.platform.startswith("win"):
     pytest.skip("skipping tests that only function in linux", allow_module_level=True)
 
 
+class _XsProcessor(processor.ProcessorABC):
+    def process(self, events):
+        return {"xs": {events.metadata["xs"]}}
+
+    def postprocess(self, accumulator):
+        return accumulator
+
+
+def test_user_metadata_not_stale_from_metadata_cache():
+    # the metadata cache is keyed on (dataset, filename, treename) only, so a later
+    # run with different user metadata for the same file must not see the old values
+    run = processor.Runner(
+        executor=processor.IterativeExecutor(),
+        schema=schemas.NanoAODSchema,
+        metadata_cache={},
+    )
+    for xs in (1.0, 2.0):
+        fileset = {
+            "dy": {"files": ["tests/samples/nano_dy.root"], "metadata": {"xs": xs}}
+        }
+        assert run(fileset, "Events", _XsProcessor()) == {"xs": {xs}}
+
+
 @pytest.mark.parametrize("filetype", ["root", "parquet"])
 @pytest.mark.parametrize("skipbadfiles", [True, False])
 @pytest.mark.parametrize("maxchunks", [1, None])

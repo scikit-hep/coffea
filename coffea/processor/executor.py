@@ -100,7 +100,8 @@ class FileMeta(object):
 
     def maybe_populate(self, cache):
         if cache and self in cache:
-            self.metadata = cache[self]
+            fetched = {k: v for k, v in cache[self].items() if k in _PROTECTED_NAMES}
+            self.metadata = {**(self.metadata or {}), **fetched}
 
     def populated(self, clusters=False):
         """Return true if metadata is populated
