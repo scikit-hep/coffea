@@ -535,3 +535,27 @@ def test_inherited_method_transpose(lcoord, threecoord, twocoord):
     assert record_arrays_equal(a - b, -(b - a))
     assert record_arrays_equal(a - c, -(c - a))
     assert record_arrays_equal(b - c, -(c - b))
+
+
+@pytest.mark.parametrize(
+    "name,temporal",
+    [("PtEtaPhiMLorentzVector", "mass"), ("PtEtaPhiELorentzVector", "energy")],
+)
+def test_polar_lorentz_negative_scalar_matches_cartesian(name, temporal):
+    """The time component transforms consistently with the Cartesian components
+    under negative scaling."""
+    a = ak.zip(
+        {"pt": [1.0, 2.0], "eta": [1.2, -0.8], "phi": [0.3, 2.5], temporal: [3.0, 4.0]},
+        with_name=name,
+        behavior=vector.behavior,
+    )
+    cart = ak.zip(
+        {"x": a.x, "y": a.y, "z": a.z, "t": a.t},
+        with_name="LorentzVector",
+        behavior=vector.behavior,
+    )
+    for scaled, ref in ((a * (-2), cart * (-2)), (-a, -cart), (a / (-2), cart / (-2))):
+        for c in ("x", "y", "z", "t"):
+            np.testing.assert_allclose(
+                ak.to_list(getattr(scaled, c)), ak.to_list(getattr(ref, c)), atol=ATOL
+            )

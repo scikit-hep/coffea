@@ -837,8 +837,21 @@ class PtEtaPhiMLorentzVector(LorentzVector, SphericalThreeVector):
     def multiply(self, other):
         """Multiply this vector by a scalar elementwise using `x`, `y`, `z`, and `t` components
 
-        In reality, this directly adjusts `pt`, `eta`, `phi` and `mass` for performance
+        In reality, this directly adjusts `pt`, `eta`, `phi` and `mass` for performance.
+        A negative scalar returns a cartesian `LorentzVector`, since (pt, eta, phi, mass)
+        cannot represent ``t < 0``.
         """
+        if isinstance(other, numbers.Real) and other < 0:
+            return awkward.zip(
+                {
+                    "x": self.x * other,
+                    "y": self.y * other,
+                    "z": self.z * other,
+                    "t": self.t * other,
+                },
+                with_name="LorentzVector",
+                behavior=self.behavior,
+            )
         absother = abs(other)
         return awkward.zip(
             {
@@ -854,16 +867,7 @@ class PtEtaPhiMLorentzVector(LorentzVector, SphericalThreeVector):
     @awkward.mixin_class_method(numpy.negative)
     def negative(self):
         """Returns the negative of the vector"""
-        return awkward.zip(
-            {
-                "pt": self.pt,
-                "eta": -self.eta,
-                "phi": self.phi % (2 * numpy.pi) - numpy.pi,
-                "mass": self.mass,
-            },
-            with_name="PtEtaPhiMLorentzVector",
-            behavior=self.behavior,
-        )
+        return self.multiply(-1)
 
 
 @awkward.mixin_class(behavior)
