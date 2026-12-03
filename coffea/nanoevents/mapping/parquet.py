@@ -108,17 +108,17 @@ class ParquetSourceMapping(BaseSourceMapping):
             out = None
             if isinstance(aspa, (pa.lib.ListArray, pa.lib.LargeListArray)):
                 value_type = aspa.type.value_type
-                offsets = None
-                if isinstance(aspa, pa.lib.LargeListArray):
-                    offsets = numpy.frombuffer(aspa.buffers()[1], dtype=numpy.int64)[
-                        : len(aspa) + 1
-                    ]
-                else:
-                    offsets = numpy.frombuffer(aspa.buffers()[1], dtype=numpy.int32)[
-                        : len(aspa) + 1
-                    ]
-                    offsets = offsets.astype(numpy.int64)
-                offsets = awkward.layout.Index64(offsets)
+                # A sliced (Large)ListArray shares its buffers and records a logical
+                # offset; take len+1 offsets from there and rebase to 0 to match flatten().
+                dtype = (
+                    numpy.int64
+                    if isinstance(aspa, pa.lib.LargeListArray)
+                    else numpy.int32
+                )
+                offsets = numpy.frombuffer(aspa.buffers()[1], dtype=dtype)[
+                    aspa.offset : aspa.offset + len(aspa) + 1
+                ].astype(numpy.int64)
+                offsets = awkward.layout.Index64(offsets - offsets[0])
 
                 if not isinstance(value_type, pa.lib.DataType):
                     raise Exception(
@@ -126,13 +126,15 @@ class ParquetSourceMapping(BaseSourceMapping):
                     )
                 dtype = value_type.to_pandas_dtype()
                 flat = aspa.flatten()
-                content = numpy.frombuffer(flat.buffers()[1], dtype=dtype)[: len(flat)]
+                content = numpy.frombuffer(flat.buffers()[1], dtype=dtype)[
+                    flat.offset : flat.offset + len(flat)
+                ]
                 content = awkward.layout.NumpyArray(content)
                 out = awkward.layout.ListOffsetArray64(offsets, content)
             elif isinstance(aspa, pa.lib.NumericArray):
                 out = numpy.frombuffer(
                     aspa.buffers()[1], dtype=aspa.type.to_pandas_dtype()
-                )[: len(aspa)]
+                )[aspa.offset : aspa.offset + len(aspa)]
                 out = awkward.layout.NumpyArray(out)
             else:
                 raise Exception("array is not flat array or jagged list")

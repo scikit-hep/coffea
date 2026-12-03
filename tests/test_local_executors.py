@@ -1,6 +1,7 @@
 import sys
 import os.path as osp
 import pytest
+from cachetools import LRUCache
 from coffea import processor
 from coffea.nanoevents import schemas
 from coffea.processor.executor import UprootMissTreeError
@@ -115,3 +116,26 @@ def test_nanoevents_analysis(executor, compression, maxchunks, skipbadfiles, fil
             hists = run(filelist, "Events", processor_instance=NanoEventsProcessor())
         with pytest.raises(LookForError):
             hists = run(filelist, "NotEvents", processor_instance=NanoEventsProcessor())
+
+
+def test_preprocessing_cache_smaller_than_fileset():
+    # the metadata cache is bounded, so a fileset larger than it used to lose
+    # the just-fetched metadata of the earliest files to eviction, see #1614
+    nano_dy = "tests/samples/nano_dy.root"
+
+    # FileMeta is keyed on (dataset, filename, treename), so the same file under
+    # distinct dataset names gives distinct cache entries
+    n_datasets = 4
+    fileset = {f"dataset{i}": [nano_dy] for i in range(n_datasets)}
+
+    run = processor.Runner(
+        executor=processor.IterativeExecutor(),
+        schema=schemas.NanoAODSchema,
+        chunksize=1000000,
+        metadata_cache=LRUCache(n_datasets - 2),
+    )
+    chunks = list(run.preprocess(fileset, "Events"))
+
+    assert len(chunks) == n_datasets
+    assert {chunk.dataset for chunk in chunks} == set(fileset)
+    assert all(chunk.entrystop > 0 for chunk in chunks)
