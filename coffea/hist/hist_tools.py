@@ -390,9 +390,7 @@ class Cat(SparseAxis):
                 stop = the_slice.stop
             out = self._sorted[start:stop]
         else:
-            raise IndexError(
-                "Cannot understand slice {!r} on axis {!r}".format(the_slice, self)
-            )
+            raise IndexError(f"Cannot understand slice {the_slice!r} on axis {self!r}")
         return [self._bins[k] for k in out]
 
     @property
@@ -679,9 +677,7 @@ class Bin(DenseAxis):
             isinstance(v, Interval) for v in the_slice
         ):
             raise NotImplementedError("Slice histogram from list of intervals")
-        raise IndexError(
-            "Cannot understand slice {!r} on axis {!r}".format(the_slice, self)
-        )
+        raise IndexError(f"Cannot understand slice {the_slice!r} on axis {self!r}")
 
     def reduced(self, islice):
         """Return a new axis with reduced binning
@@ -899,7 +895,7 @@ class Hist(AccumulatorABC):
         """Get an ``Axis`` object"""
         if axis_name in self._axes:
             return self._axes[self._axes.index(axis_name)]
-        raise KeyError("No axis {} found in {!r}".format(axis_name, self))
+        raise KeyError(f"No axis {axis_name} found in {self!r}")
 
     def axes(self):
         """Get all axes in this histogram"""
@@ -1067,7 +1063,7 @@ class Hist(AccumulatorABC):
         if not all(d.name in values for d in self._axes):
             missing = ", ".join(d.name for d in self._axes if d.name not in values)
             raise ValueError(
-                "Not all axes specified for {!r}.  Missing: {}".format(self, missing)
+                f"Not all axes specified for {self!r}.  Missing: {missing}"
             )
         if not all(name in self._axes for name in values):
             extra = ", ".join(name for name in values if name not in self._axes)

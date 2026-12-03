@@ -8,7 +8,7 @@ from parsl.executors import HighThroughputExecutor
 
 from parsl.addresses import address_by_hostname
 
-x509_proxy = "x509up_u{}".format(os.getuid())
+x509_proxy = f"x509up_u{os.getuid()}"
 
 
 def condor_config(

@@ -20,7 +20,7 @@ def wrap_formula(fstr, varlist):
     val = fstr
     try:
         val = float(fstr)
-        fstr = "numpy.full_like({},{:f})".format(varlist[0], val)
+        fstr = f"numpy.full_like({varlist[0]},{val:f})"
     except ValueError:
         val = fstr
     lstr = "lambda {}: {}".format(",".join(varlist), fstr)

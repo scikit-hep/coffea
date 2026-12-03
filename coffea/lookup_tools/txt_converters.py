@@ -70,9 +70,7 @@ def _parse_jme_formatted_file(
     offset = 1
     prefix = "" if parmsFromColumns else "binned_"
     for i in range(nBinnedVars):
-        columns.extend(
-            ["{}{}{}".format(prefix, layout[i + offset], mm) for mm in minMax]
-        )
+        columns.extend([f"{prefix}{layout[i + offset]}{mm}" for mm in minMax])
         dtypes.extend(["<f4", "<f4"])
     columns.append("NVars")
     dtypes.append("<i8")
@@ -80,9 +78,7 @@ def _parse_jme_formatted_file(
     prefix = "" if parmsFromColumns else "eval_"
     if not interpolatedFunc:
         for i in range(nEvalVars):
-            columns.extend(
-                ["{}{}{}".format(prefix, layout[i + offset], mm) for mm in minMax]
-            )
+            columns.extend([f"{prefix}{layout[i + offset]}{mm}" for mm in minMax])
             dtypes.extend(["<f4", "<f4"])
     for i in range(nParms):
         columns.append("p%i" % i)
@@ -471,7 +467,7 @@ def convert_effective_area_file(eaFilePath):
     dtypes = []
     offset = 1
     for i in range(nBinnedVars):
-        columns.extend(["{}{}".format(layout[i + offset], mm) for mm in minMax])
+        columns.extend([f"{layout[i + offset]}{mm}" for mm in minMax])
         dtypes.extend(["<f4", "<f4"])
     offset += nBinnedVars + 1
     for i in range(nEvalVars):

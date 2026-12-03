@@ -689,7 +689,7 @@ def plotgrid(
             hcol = h.integrate(col, vcol)
             coltitle = str(vcol)
             if isinstance(vcol, Interval) and vcol.label is None:
-                coltitle = "{} ∈ {}".format(h.axis(col).label, coltitle)
+                coltitle = f"{h.axis(col).label} ∈ {coltitle}"
         for irow in range(nrow):
             ax = axes[irow, icol]
             hplot = hcol
@@ -699,11 +699,11 @@ def plotgrid(
                 hplot = hcol.integrate(row, vrow)
                 rowtitle = str(vrow)
                 if isinstance(vrow, Interval) and vrow.label is None:
-                    rowtitle = "{} ∈ {}".format(h.axis(row).label, rowtitle)
+                    rowtitle = f"{h.axis(row).label} ∈ {rowtitle}"
 
             plot1d(hplot, ax=ax, overlay=overlay, **plot_opts)
             if row is not None and col is not None:
-                ax.set_title("{}, {}".format(rowtitle, coltitle))
+                ax.set_title(f"{rowtitle}, {coltitle}")
             elif row is not None:
                 ax.set_title(rowtitle)
             elif col is not None:
