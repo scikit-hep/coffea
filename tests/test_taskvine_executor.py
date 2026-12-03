@@ -89,3 +89,24 @@ def test_handle_early_terminate_soft_then_hard(monkeypatch):
     # second interrupt: hard-terminate
     with pytest.raises(KeyboardInterrupt):
         tv._handle_early_terminate(signal.SIGINT, None)
+
+
+def test_run_resets_early_terminate(monkeypatch):
+    from coffea.processor import taskvine_executor as tv
+
+    class FakeManager:
+        executor = None
+
+        def _processing(self, items, function, accumulator):
+            assert tv.early_terminate is False
+            return accumulator
+
+    class FakeExecutor:
+        custom_init = None
+        desc = "Processing"
+
+    # a soft termination in an earlier phase or run must not stop this one
+    monkeypatch.setattr(tv, "vine", True)
+    monkeypatch.setattr(tv, "manager", FakeManager())
+    monkeypatch.setattr(tv, "early_terminate", True)
+    assert tv.run(FakeExecutor(), [], None, {"n": 1}) == {"n": 1}

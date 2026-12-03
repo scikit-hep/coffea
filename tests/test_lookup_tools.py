@@ -444,6 +444,15 @@ def test_pileup_json_named_no_nametable_corruption():
     assert list(out) == [25.0, 30.0, 12.0]
 
 
+def test_pileup_json_missing_runlumi_keeps_alignment():
+    ext = lookup_tools.extractor()
+    ext.add_weight_sets(["pu pileup tests/samples/testpu.pileup.json"])
+    ext.finalize()
+    ev = ext.make_evaluator()
+    out = ev["pu"](np.array([1, 9, 2]), np.array([1, 1, 1]))
+    assert list(out) == [25.0, None, 12.0]
+
+
 def test_rochester():
     rochester_data = lookup_tools.txt_converters.convert_rochester_file(
         "tests/samples/RoccoR2018.txt.gz", loaduncs=True
