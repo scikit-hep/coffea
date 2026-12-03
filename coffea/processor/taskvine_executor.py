@@ -11,6 +11,7 @@ import lz4.frame as lz4f
 import cloudpickle
 
 import collections
+import functools
 
 import math
 
@@ -297,7 +298,9 @@ class CoffeaVine(Manager):
 
         self.console("Merging with local final accumulator...")
         accumulator = accumulate_result_files(
-            [t.output_file.source() for t in self.tasks_to_accumulate], accumulator
+            [t.output_file.source() for t in self.tasks_to_accumulate],
+            accumulator,
+            concurrent_reads=self.executor.concurrent_reads,
         )
 
         total_accumulated_events = 0
@@ -343,8 +346,11 @@ class CoffeaVine(Manager):
         function = _compression_wrapper(self.executor.compression, function)
         accumulate_fn = _compression_wrapper(
             self.executor.compression,
-            accumulate_result_files,
-            self.executor.concurrent_reads,
+            functools.partial(
+                accumulate_result_files,
+                concurrent_reads=self.executor.concurrent_reads,
+            ),
+            name="accumulate_result_files",
         )
 
         executor = self.executor
@@ -930,7 +936,8 @@ def run(executor, items, function, accumulator):
         # raise an import error for taskvine
         import ndcctools.taskvine  # noqa
 
-    global manager
+    global manager, early_terminate
+    early_terminate = False
     if manager is None:
         manager = CoffeaVine(executor)
     else:

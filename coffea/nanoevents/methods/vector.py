@@ -841,7 +841,18 @@ class PtEtaPhiMLorentzVector(LorentzVector, SphericalThreeVector):
         A negative scalar returns a cartesian `LorentzVector`, since (pt, eta, phi, mass)
         cannot represent ``t < 0``.
         """
-        if isinstance(other, numbers.Real) and other < 0:
+        if isinstance(other, numbers.Real) and other >= 0:
+            return awkward.zip(
+                {
+                    "pt": self.pt * other,
+                    "eta": self.eta,
+                    "phi": self.phi,
+                    "mass": self.mass * other,
+                },
+                with_name="PtEtaPhiMLorentzVector",
+                behavior=self.behavior,
+            )
+        if isinstance(other, numbers.Real):
             return awkward.zip(
                 {
                     "x": self.x * other,
