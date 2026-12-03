@@ -167,7 +167,7 @@ class TreeMakerSchema(BaseSchema):
         return behavior
 
     @classmethod
-    def uproot_writeable(events):
+    def uproot_writeable(cls, events):
         """
         Converting a TreeMakerSchema event into something that is uproot
         writeable. Based off the discussion thread here [1], but added specific
