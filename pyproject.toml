@@ -90,7 +90,7 @@ dev = [
     "pytest-mock",
     "sphinx",
     "nbsphinx",
-    "sphinx-rtd-theme",
+    "pydata-sphinx-theme",
     "sphinx-automodapi",
     "sphinx-copybutton>=0.3.2",
     "pyinstrument",
