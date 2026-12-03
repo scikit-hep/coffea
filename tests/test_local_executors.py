@@ -53,6 +53,36 @@ def test_dataframe_analysis(
         assert hists["cutflow"]["Data_mass"] == 66 if chunksize == 100_000 else 12
 
 
+def _one(x):
+    return {"n": 1}
+
+
+@pytest.mark.parametrize("form", ["int", "class", "instance", "bool"])
+def test_futures_mergepool_forms(form):
+    # Bug 25: every documented mergepool form must work and not mutate self.mergepool
+    import concurrent.futures as cf
+
+    mp = {
+        "int": lambda: 2,
+        "class": lambda: cf.ProcessPoolExecutor,
+        "instance": lambda: cf.ProcessPoolExecutor(max_workers=2),
+        "bool": lambda: True,
+    }[form]()
+    try:
+        ex = processor.FuturesExecutor(
+            workers=2, merging=True, mergepool=mp, compression=None, status=False
+        )
+        out, code = ex(list(range(6)), _one, None)
+        assert out == {"n": 6}
+        assert code == 0
+        assert ex.mergepool is mp
+        if form == "instance":
+            assert mp.submit(abs, -1).result() == 1
+    finally:
+        if isinstance(mp, cf.Executor):
+            mp.shutdown()
+
+
 @pytest.mark.parametrize("filetype", ["root", "parquet"])
 @pytest.mark.parametrize("skipbadfiles", [True, False])
 @pytest.mark.parametrize("maxchunks", [None, 1000])
