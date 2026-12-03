@@ -113,7 +113,7 @@ default_role = "any"
 # a list of builtin themes.
 #
 pygments_style = "sphinx"
-html_theme = "sphinx_rtd_theme"
+html_theme = "pydata_sphinx_theme"
 todo_include_todos = False
 htmlhelp_basename = "coffeadoc"
 
