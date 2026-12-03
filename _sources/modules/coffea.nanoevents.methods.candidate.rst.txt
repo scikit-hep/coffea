@@ -1,5 +1,0 @@
-coffea.nanoevents.methods.candidate
-===================================
-
-.. automodapi:: coffea.nanoevents.methods.candidate
-    :no-heading:

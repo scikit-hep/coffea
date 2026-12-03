@@ -1,5 +1,0 @@
-coffea.nanoevents
-=================
-
-.. automodapi:: coffea.nanoevents
-    :no-heading:

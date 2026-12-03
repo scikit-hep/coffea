@@ -1,6 +1,0 @@
-export1d
-========
-
-.. currentmodule:: coffea.hist
-
-.. autofunction:: export1d
