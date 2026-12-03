@@ -559,3 +559,16 @@ def test_polar_lorentz_negative_scalar_matches_cartesian(name, temporal):
             np.testing.assert_allclose(
                 ak.to_list(getattr(scaled, c)), ak.to_list(getattr(ref, c)), atol=ATOL
             )
+
+
+def test_ptetaphim_positive_scalar_keeps_direction():
+    a = ak.zip(
+        {"pt": [1.0, 2.0], "eta": [1.2, -0.8], "phi": [-1.0, 2.5], "mass": [3.0, 4.0]},
+        with_name="PtEtaPhiMLorentzVector",
+        behavior=vector.behavior,
+    )
+    for factor in (2, 2.0, np.float64(2.0)):
+        scaled = a * factor
+        assert ak.to_list(scaled.eta) == ak.to_list(a.eta)
+        assert ak.to_list(scaled.phi) == ak.to_list(a.phi)
+        assert ak.to_list(scaled.pt) == [2.0, 4.0]
