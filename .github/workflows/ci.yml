@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - backports-v0.7.x
-    tags:
-      - v*.*.*
   pull_request:
     branches:
       - backports-v0.7.x
@@ -156,40 +154,6 @@ jobs:
 #        --privileged \
 #        coffea-skyhook-test \
 #        ./docker/skyhook/script.sh
-
-  release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-24.04
-    needs: [test, testwq]
-    permissions:
-      id-token: write
-      attestations: write
-      contents: read
-    strategy:
-      matrix:
-        python-version: ["3.11"]
-    name: deploy release
-
-    steps:
-    - uses: actions/checkout@v4
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v5
-      with:
-        python-version: ${{ matrix.python-version }}
-    - name: Build package for PyPI
-      run: |
-        pipx run hatch build -t sdist -t wheel
-    - name: Verify the distribution
-      run: pipx run twine check --strict dist/*
-    - name: Generate artifact attestation for sdist and wheel
-      uses: actions/attest-build-provenance@ef244123eb79f2f7a7e75d99086184180e6d0018 # v1.4.4
-      with:
-        subject-path: "dist/coffea-*"
-    - name: Publish package to PyPI
-      uses: pypa/gh-action-pypi-publish@v1.12.3
-      with:
-        user: __token__
-        password: ${{ secrets.PYPI_TOKEN }}
 
   pass:
     if: always()
