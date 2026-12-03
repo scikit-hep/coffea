@@ -3,8 +3,10 @@ from pathlib import Path
 
 import awkward as ak
 import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
-from coffea.nanoevents import NanoAODSchema, NanoEventsFactory
+from coffea.nanoevents import BaseSchema, NanoAODSchema, NanoEventsFactory
 
 
 def genroundtrips(genpart):
@@ -449,3 +451,60 @@ def test_systematics_single_and_multi_field_variation():
         "nJet",
         "nMuon",
     ]
+
+
+@pytest.mark.parametrize(
+    "entry_start,entry_stop", [(5, 15), (1, 40), (0, 10), (37, 40)]
+)
+def test_parquet_entry_range_matches_full_slice(entry_start, entry_stop):
+    """entry_start > 0 must equal slicing a full read, for jagged and flat branches."""
+    path = os.path.abspath("tests/samples/nano_dy.parquet")
+
+    full = NanoEventsFactory.from_parquet(path, schemaclass=NanoAODSchema).events()
+    sub = NanoEventsFactory.from_parquet(
+        path,
+        schemaclass=NanoAODSchema,
+        entry_start=entry_start,
+        entry_stop=entry_stop,
+    ).events()
+
+    assert len(sub) == entry_stop - entry_start
+
+    for field in ("Muon", "Jet", "Electron"):
+        sub_pt = ak.to_list(getattr(sub, field).pt)
+        full_pt = ak.to_list(getattr(full, field).pt[entry_start:entry_stop])
+        assert (
+            sub_pt == full_pt
+        ), f"{field}.pt mismatch for [{entry_start}:{entry_stop}]"
+
+    assert ak.to_list(sub.MET.pt) == ak.to_list(full.MET.pt[entry_start:entry_stop])
+
+
+@pytest.mark.parametrize(
+    "entry_start,entry_stop", [(5, 15), (1, 40), (0, 10), (37, 40)]
+)
+def test_parquet_int32_list_offsets_entry_range(tmp_path, entry_start, entry_stop):
+    """nano_dy decodes to LargeListArray; a plain list_ column covers int32 offsets."""
+    n = 40
+    jagged = [[float(i)] * (i % 3) for i in range(n)]
+    table = pa.table(
+        {
+            "jag": pa.array(jagged, type=pa.list_(pa.float32())),
+            "flat": pa.array(np.arange(n, dtype=np.float32)),
+        }
+    )
+    assert pa.types.is_list(table.schema.field("jag").type)
+    path = str(tmp_path / "int32list.parquet")
+    pq.write_table(table, path)
+
+    full = NanoEventsFactory.from_parquet(path, schemaclass=BaseSchema).events()
+    sub = NanoEventsFactory.from_parquet(
+        path,
+        schemaclass=BaseSchema,
+        entry_start=entry_start,
+        entry_stop=entry_stop,
+    ).events()
+
+    assert len(sub) == entry_stop - entry_start
+    assert ak.to_list(sub.jag) == ak.to_list(full.jag[entry_start:entry_stop])
+    assert ak.to_list(sub.flat) == ak.to_list(full.flat[entry_start:entry_stop])
