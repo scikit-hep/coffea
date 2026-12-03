@@ -272,6 +272,7 @@ class _FuturesHolder:
         self.done = {"futures": 0, "merges": 0}
         self.running = len(self.futures)
         self.refresh = refresh
+        self.merged = None
 
     def update(self, refresh: int = None):
         if refresh is None:
@@ -435,6 +436,7 @@ def _watcher(
                     ),
                     executor.compression,
                 )
+                FH.merged = merged
         # Add checkpointing
 
         if executor.merging:
@@ -464,6 +466,8 @@ def _wait_for_merges(FH: _FuturesHolder, executor: ExecutorBase) -> Accumulatabl
 
         FH.update()
         recovered = [future.result() for future in FH.completed if _good_future(future)]
+        if FH.merged is not None:
+            recovered.append(FH.merged)
         p_id_m = progress.add_task("Merging finished jobs", unit="merges")
         return _compress(
             accumulate(
