@@ -59,9 +59,7 @@ dependencies = [
     "packaging",
     "pandas",
     "hist>=2",
-    "typing-extensions; python_version<'3.8'",
     "cachetools",
-    "dataclasses; python_version<'3.7'",
 ]
 requires-python = ">=3.9,<3.12"
 
@@ -97,8 +95,7 @@ dev = [
     "ipython",
 ]
 rucio = [
-    "rucio-clients>=32; python_version>'3.8'",
-    "rucio-clients<32; python_version<'3.9'",
+    "rucio-clients>=32",
     "pyyaml",
 ]
 
@@ -121,6 +118,6 @@ addopts = "-rfesxX -v"
 testpaths = ["tests"]
 
 [tool.mypy]
-files = "src"
+files = "coffea"
 python_version = "3.9"
 ignore_missing_imports = true
