@@ -3,19 +3,12 @@ name: CI/CD
 on:
   push:
     branches:
-      - master
       - backports-v0.7.x
-      - backports-v0.6.x
     tags:
       - v*.*.*
   pull_request:
     branches:
-      - master
       - backports-v0.7.x
-      - backports-v0.6.x
-  # Run daily at 0:01 UTC
-  schedule:
-    - cron:  '1 0 * * *'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -40,11 +33,9 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-24.04, macOS-latest, windows-latest]
-        java-version: [17]
-        java-distribution: ["corretto"]
         python-version: ["3.9", "3.11"]
 
-    name: test coffea (${{ matrix.os }}) - python ${{ matrix.python-version }}, JDK${{ matrix.java-version }}
+    name: test coffea (${{ matrix.os }}) - python ${{ matrix.python-version }}
 
     steps:
     - uses: actions/checkout@v4
@@ -54,15 +45,6 @@ jobs:
       uses: actions/setup-python@v5
       with:
         python-version: ${{ matrix.python-version }}
-    - name: Set up JDK ${{ matrix.java-distribution }}/${{ matrix.java-version }}
-      uses: actions/setup-java@v4
-      with:
-        java-version: ${{ matrix.java-version }}
-        distribution: ${{ matrix.java-distribution }}
-
-    - name: Set python test settings
-      run: |
-        echo "INSTALL_EXTRAS='[dev,parsl,dask,servicex]'" >> $GITHUB_ENV
 
     - name: Install uv
       run: python -m pip install --upgrade uv
@@ -70,45 +52,13 @@ jobs:
     - name: Install dependencies (Linux)
       if: matrix.os == 'ubuntu-24.04'
       run: |
-        uv pip install --system --upgrade pip setuptools wheel
-        # mltool installs
-        # c.f. https://github.com/astral-sh/uv/issues/3437
-        python -m pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
-        uv pip install --system xgboost
-        uv pip install --system 'tritonclient[grpc,http]!=2.41.0'
-        # install checked out coffea
-        uv pip install --system -q '.[dev,parsl,dask]' --upgrade
+        uv pip install --system -q '.[dev,parsl,dask]'
         uv pip list --system
-        java -version
-    - name: Install dependencies (MacOS)
-      if: matrix.os == 'macOS-latest'
+    - name: Install dependencies (MacOS and Windows)
+      if: matrix.os != 'ubuntu-24.04'
       run: |
-        uv pip install --system --upgrade pip setuptools wheel
-        # mltool installs
-        # c.f. https://github.com/astral-sh/uv/issues/3437
-        python -m pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
-        uv pip install --system xgboost
-        # install checked out coffea
-        uv pip install --system -q '.[dev,dask]' --upgrade
+        uv pip install --system -q '.[dev,dask]'
         uv pip list --system
-        java -version
-    - name: Install dependencies (Windows)
-      if: matrix.os == 'windows-latest'
-      run: |
-        uv pip install --system --upgrade pip setuptools wheel
-        # mltool installs
-        # c.f. https://github.com/astral-sh/uv/issues/3437
-        python -m pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
-        uv pip install --system xgboost
-        # install checked out coffea
-        uv pip install --system -q '.[dev,dask]' 'numpy<2' --upgrade
-        uv pip list --system
-        java -version
-
-    - name: Start triton server with example model
-      if: matrix.os == 'ubuntu-24.04'
-      run: |
-        docker run -d --rm -p 8000:8000 -p 8001:8001 -p 8002:8002 -v ${{ github.workspace }}/tests/samples/triton_models_test:/models nvcr.io/nvidia/tritonserver:23.04-pyt-python-py3 tritonserver --model-repository=/models
 
     - name: Test with pytest
       run: |
@@ -242,7 +192,10 @@ jobs:
         password: ${{ secrets.PYPI_TOKEN }}
 
   pass:
-    needs: [test, testwq]
+    if: always()
+    needs: [test, testwq, testtaskvine]
     runs-on: ubuntu-24.04
     steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1
       - run: echo "All jobs passed"
