@@ -1,4 +1,5 @@
 import os.path as osp
+import time
 
 import pyarrow
 import pytest
@@ -531,6 +532,24 @@ def test_use_result_type_requires_skipbadfiles():
 
 def _one(x):
     return {"n": 1}
+
+
+def _one_or_fail_late(x):
+    if x == 5:
+        time.sleep(1)
+        raise RuntimeError("simulated failure")
+    return {"n": 1}
+
+
+def test_futures_recoverable_keeps_locally_merged_results():
+    # with merging=False the watcher merges finished jobs as it goes, and that
+    # partial result used to be dropped when a later job failed
+    ex = processor.FuturesExecutor(
+        workers=2, recoverable=True, compression=None, status=False
+    )
+    out, exc = ex(list(range(6)), _one_or_fail_late, None)
+    assert isinstance(exc, RuntimeError)
+    assert out == {"n": 5}
 
 
 def test_processor_compression_none_runs():
