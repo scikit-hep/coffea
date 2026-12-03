@@ -6,7 +6,6 @@ but have been migrated and updated to be compatible with awkward-array 1.0
 
 import warnings
 from collections import namedtuple
-from functools import lru_cache
 
 import awkward
 import hist
@@ -2305,9 +2304,7 @@ class PackedSelection:
         returns a boolean array where an entry is True if the corresponding entries
         ``cut1 == True``, ``cut2 == False``, and ``cut3`` arbitrary.
         """
-        # copy so a caller mutating the returned mask cannot corrupt the shared cache
-        result = self._require(**names)
-        return result.copy() if isinstance(result, numpy.ndarray) else result
+        return self._require(**names)
 
     def _refuse_graphed(self, method):
         if _is_graphed(self._data):
@@ -2316,7 +2313,6 @@ class PackedSelection:
                 "selections, count the events passing selection.all(...) with gak.sum"
             )
 
-    @lru_cache
     def _require(self, **names):
         for cut, v in names.items():
             if not isinstance(cut, str) or cut not in self._names:
