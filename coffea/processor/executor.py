@@ -932,9 +932,13 @@ class FuturesExecutor(ExecutorBase):
             Minimum number of items to merge in one job. Also pass via ``merging(..., X, ...)''
         maxred : int, optional
             maximum number of items to merge in one job. Also pass via ``merging(..., ..., X)''
-        mergepool : concurrent.futures.Executor class or instance | int, optional
-            Supply an additional executor to process merge jobs indepedently.
-            An ``int`` will be interpretted as ``ProcessPoolExecutor(max_workers=int)``.
+        mergepool : concurrent.futures.Executor class or instance | int | bool, optional
+            Supply an additional executor to process merge jobs independently.
+            An ``int`` will be interpreted as ``ProcessPoolExecutor(max_workers=int)``,
+            and ``True`` as ``ProcessPoolExecutor(max_workers=workers)``.
+            ``None`` (default) or ``False`` merges in the main pool.
+            A class is instantiated with ``max_workers=workers``; an instance is used
+            as given and is left to the caller to shut down.
         tailtimeout : int, optional
             Timeout requirement on job tails. Cancel all remaining jobs if none have finished
             in the timeout window.
@@ -1010,20 +1014,31 @@ class FuturesExecutor(ExecutorBase):
                     raise e from None
 
         if isinstance(self.pool, concurrent.futures.Executor):
-            return _processwith(pool=self.pool, mergepool=self.mergepool)
+            with ExitStack() as stack:
+                mergepoolinstance = self._resolve_mergepool(stack)
+                return _processwith(pool=self.pool, mergepool=mergepoolinstance)
         else:
             # assume its a class then
             with ExitStack() as stack:
                 poolinstance = stack.enter_context(self.pool(max_workers=self.workers))
-                if self.mergepool is not None:
-                    if isinstance(self.mergepool, int):
-                        self.mergepool = concurrent.futures.ProcessPoolExecutor(
-                            max_workers=self.mergepool
-                        )
-                    mergepoolinstance = stack.enter_context(self.mergepool)
-                else:
-                    mergepoolinstance = None
+                mergepoolinstance = self._resolve_mergepool(stack)
                 return _processwith(pool=poolinstance, mergepool=mergepoolinstance)
+
+    def _resolve_mergepool(self, stack):
+        mp = self.mergepool
+        if mp is None or mp is False:
+            return None
+        if mp is True:
+            return stack.enter_context(
+                concurrent.futures.ProcessPoolExecutor(max_workers=self.workers)
+            )
+        if isinstance(mp, int):
+            return stack.enter_context(
+                concurrent.futures.ProcessPoolExecutor(max_workers=mp)
+            )
+        if isinstance(mp, concurrent.futures.Executor):
+            return mp
+        return stack.enter_context(mp(max_workers=self.workers))
 
 
 @dataclass

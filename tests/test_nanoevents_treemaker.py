@@ -1,5 +1,6 @@
 import os
 import pytest
+import uproot
 from coffea.nanoevents import NanoEventsFactory, TreeMakerSchema
 import awkward as ak
 
@@ -15,6 +16,32 @@ def events():
 
 def test_listify(events):
     assert ak.to_list(events[0])
+
+
+def test_uproot_write(tmp_path):
+    path = os.path.abspath("tests/samples/treemaker.root")
+    orig_events = NanoEventsFactory.from_root(
+        path, treepath="PreSelection", schemaclass=TreeMakerSchema
+    ).events()
+
+    out_path = str(tmp_path / "treemaker_write_test.root")
+    with uproot.recreate(out_path) as f:
+        f["PreSelection"] = TreeMakerSchema.uproot_writeable(orig_events)
+
+    test_events = NanoEventsFactory.from_root(
+        out_path, treepath="PreSelection", schemaclass=TreeMakerSchema
+    ).events()
+
+    # Checking event structure
+    assert len(orig_events) == len(test_events)
+    assert ak.all(orig_events.HT == test_events.HT)
+    # Checking composite structure and their behavior
+    assert ak.all(orig_events.Jets.pt == test_events.Jets.pt)
+    assert ak.all(orig_events.JetsAK8.x == test_events.JetsAK8.x)
+    # Checking nested composite structure and their behavior
+    assert ak.all(orig_events.Tracks.hitPattern == test_events.Tracks.hitPattern)
+    assert ak.all(orig_events.JetsAK8.subjets.pt == test_events.JetsAK8.subjets.pt)
+    assert ak.all(orig_events.JetsAK8.subjets.x == test_events.JetsAK8.subjets.x)
 
 
 @pytest.mark.parametrize(
