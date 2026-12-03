@@ -808,6 +808,161 @@ def test_factory_lifecycle():
     assert jec_finalized.is_set()
 
 
+_JEC_ONLY_NAMES = [
+    "Summer16_23Sep2016V3_MC_L1FastJet_AK4PFPuppi",
+    "Summer16_23Sep2016V3_MC_L2Relative_AK4PFPuppi",
+    "Summer16_23Sep2016V3_MC_L2L3Residual_AK4PFPuppi",
+    "Summer16_23Sep2016V3_MC_L3Absolute_AK4PFPuppi",
+]
+
+
+def _jec_only_setup(with_pt_raw, with_mass_raw=None):
+    """``with_mass_raw`` defaults to ``with_pt_raw``; set it to exercise the
+    asymmetric cases where only one of the two raw fields is mapped."""
+    from coffea.jetmet_tools import JECStack
+
+    if with_mass_raw is None:
+        with_mass_raw = with_pt_raw
+
+    counts = np.array([2, 0, 1])
+    fields = {
+        "pt": ak.unflatten(np.array([50.0, 100.0, 30.0]), counts),
+        "mass": ak.unflatten(np.array([10.0, 20.0, 5.0]), counts),
+        "eta": ak.unflatten(np.array([0.5, -1.2, 2.0]), counts),
+        "area": ak.unflatten(np.array([0.5, 0.5, 0.5]), counts),
+        "Rho": ak.unflatten(np.array([15.0, 15.0, 15.0]), counts),
+    }
+    if with_pt_raw:
+        fields["pt_raw"] = fields["pt"] * 0.95
+    if with_mass_raw:
+        fields["mass_raw"] = fields["mass"] * 0.95
+    jets = ak.zip(fields)
+
+    jec_stack = JECStack({name: evaluator[name] for name in _JEC_ONLY_NAMES})
+    name_map = jec_stack.blank_name_map
+    name_map["JetPt"] = "pt"
+    name_map["JetMass"] = "mass"
+    name_map["JetEta"] = "eta"
+    name_map["JetA"] = "area"
+    name_map["Rho"] = "Rho"
+    if with_pt_raw:
+        name_map["ptRaw"] = "pt_raw"
+    if with_mass_raw:
+        name_map["massRaw"] = "mass_raw"
+    return jets, jec_stack, name_map
+
+
+def _jec_only_corrections(jets, jet_pt):
+    from coffea.jetmet_tools import FactorizedJetCorrector
+
+    corrector = FactorizedJetCorrector(
+        **{name: evaluator[name] for name in _JEC_ONLY_NAMES}
+    )
+    return corrector.getCorrection(
+        JetEta=jets.eta, Rho=jets.Rho, JetPt=jet_pt, JetA=jets.area
+    )
+
+
+def test_corrected_jets_factory_no_raw_name_map():
+    from coffea.jetmet_tools import CorrectedJetsFactory
+
+    jets, jec_stack, name_map = _jec_only_setup(with_pt_raw=False)
+    with pytest.warns(UserWarning):
+        jet_factory = CorrectedJetsFactory(name_map, jec_stack)
+    assert name_map["ptRaw"] is None  # caller's mapping is left alone
+    assert name_map["massRaw"] is None
+    assert jet_factory.name_map["ptRaw"] == "pt_raw"
+    assert jet_factory.name_map["massRaw"] == "mass_raw"
+    assert jet_factory.treat_pt_as_raw
+    assert jet_factory.treat_mass_as_raw
+
+    corrected_jets = jet_factory.build(jets, lazy_cache=cachetools.Cache(np.inf))
+
+    check_corrs = _jec_only_corrections(jets, jets.pt)
+    assert ak.all(np.abs(corrected_jets.pt - check_corrs * jets.pt) < 1e-6)
+    assert ak.all(np.abs(corrected_jets.mass - check_corrs * jets.mass) < 1e-6)
+    assert ak.all(corrected_jets.pt_raw == jets.pt)
+    assert ak.all(corrected_jets.mass_raw == jets.mass)
+
+
+def test_corrected_jets_factory_pt_raw_without_mass_raw():
+    from coffea.jetmet_tools import CorrectedJetsFactory
+
+    jets, jec_stack, name_map = _jec_only_setup(with_pt_raw=True, with_mass_raw=False)
+    with pytest.warns(UserWarning, match="massRaw"):
+        jet_factory = CorrectedJetsFactory(name_map, jec_stack)
+
+    corrected_jets = jet_factory.build(jets, lazy_cache=cachetools.Cache(np.inf))
+
+    check_corrs = _jec_only_corrections(jets, jets.pt_raw)
+    assert ak.all(np.abs(corrected_jets.pt - check_corrs * jets.pt_raw) < 1e-6)
+    assert ak.all(np.abs(corrected_jets.mass - check_corrs * jets.mass) < 1e-6)
+    assert ak.all(corrected_jets.mass_raw == jets.mass)
+
+
+def test_corrected_jets_factory_mass_raw_without_pt_raw():
+    from coffea.jetmet_tools import CorrectedJetsFactory
+
+    jets, jec_stack, name_map = _jec_only_setup(with_pt_raw=False, with_mass_raw=True)
+    with pytest.warns(UserWarning, match="ptRaw"):
+        jet_factory = CorrectedJetsFactory(name_map, jec_stack)
+
+    corrected_jets = jet_factory.build(jets, lazy_cache=cachetools.Cache(np.inf))
+
+    check_corrs = _jec_only_corrections(jets, jets.pt)
+    assert ak.all(np.abs(corrected_jets.pt - check_corrs * jets.pt) < 1e-6)
+    # the supplied raw mass must survive, not be overwritten by the reco mass
+    assert ak.all(np.abs(corrected_jets.mass - check_corrs * jets.mass_raw) < 1e-6)
+    assert ak.all(corrected_jets.mass_raw == jets.mass_raw)
+
+
+def test_corrected_jets_factory_jer_empty():
+    from coffea.jetmet_tools import CorrectedJetsFactory, JECStack
+
+    jets, _, name_map = _jec_only_setup(with_pt_raw=True)
+    jets["pt_gen"] = jets.pt
+    name_map["ptGenJet"] = "pt_gen"
+    jec_stack = JECStack(
+        {
+            name: evaluator[name]
+            for name in _JEC_ONLY_NAMES
+            + [
+                "Spring16_25nsV10_MC_PtResolution_AK4PFPuppi",
+                "Spring16_25nsV10_MC_SF_AK4PFPuppi",
+            ]
+        }
+    )
+    jet_factory = CorrectedJetsFactory(name_map, jec_stack)
+
+    for empty in (jets[:0], jets[1:2]):
+        corrected_jets = jet_factory.build(empty, lazy_cache=cachetools.Cache(np.inf))
+        assert ak.num(corrected_jets.JER.up.pt, axis=0) == len(empty)
+        assert ak.sum(ak.num(corrected_jets.JER.up.pt)) == 0
+
+
+def test_corrected_jets_factory_does_not_mutate_input():
+    from coffea.jetmet_tools import CorrectedJetsFactory
+
+    jets, jec_stack, name_map = _jec_only_setup(with_pt_raw=True)
+    with pytest.warns(UserWarning):
+        jet_factory = CorrectedJetsFactory(name_map, jec_stack)
+
+    corrected_jets = jet_factory.build(jets, lazy_cache=cachetools.Cache(np.inf))
+
+    assert corrected_jets.layout.content.parameters.get("corrected") is True
+    assert "corrected" not in jets.layout.content.parameters
+
+
+def test_corrected_jets_factory_empty_record_message():
+    from coffea.jetmet_tools import CorrectedJetsFactory
+
+    _, jec_stack, name_map = _jec_only_setup(with_pt_raw=True)
+    with pytest.warns(UserWarning):
+        jet_factory = CorrectedJetsFactory(name_map, jec_stack)
+    with pytest.raises(Exception, match="'pt'"):
+        jet_factory.build(ak.Array([[{}], []]), lazy_cache=cachetools.Cache(np.inf))
+
+
 def test_corrected_met_type1():
     """Test CorrectedMETFactory in Type-1 mode with L1 and L1L2L3 JEC correctors (NanoAODv15)."""
     import os
@@ -1269,7 +1424,7 @@ def _independent_type1_delta(
     phi_noMuRaw = muon_subtr_dphi + phi
     pt_L1 = pt_noMuRaw * f_L1
     pt_L1L2L3 = pt_noMuRaw * f_L1L2L3
-    mask = (pt_L1L2L3 > 15.0) & em_pass
+    mask = (pt_L1L2L3 > 15.0) & (abs(eta) < 5.2) & em_pass
     diff = ak.where(mask, pt_L1L2L3 - pt_L1, 0.0)
     return (
         ak.sum(diff * np.cos(phi_noMuRaw), axis=1),
@@ -1352,52 +1507,237 @@ def test_corrected_met_type1_closure():
     )
 
 
+class _ConstantCorrector:
+    """Minimal corrector with the interface used by CorrectedMETFactory."""
+
+    signature = ["JetPt"]
+
+    def __init__(self, value):
+        self.value = value
+
+    def getCorrection(self, **kwargs):
+        return ak.ones_like(kwargs["JetPt"]) * self.value
+
+
+def _type1_test_name_map():
+    return {
+        "METpt": "pt",
+        "METphi": "phi",
+        "JetPt": "pt",
+        "JetPhi": "phi",
+        "JetEta": "eta",
+        "JetA": "area",
+        "ptRaw": "pt_raw",
+        "UnClusteredEnergyDeltaX": "MetUnclustEnUpDeltaX",
+        "UnClusteredEnergyDeltaY": "MetUnclustEnUpDeltaY",
+        "RawMETpt": "pt",
+        "RawMETphi": "phi",
+        "JetMuonSubtrFactor": "muonSubtrFactor",
+        "JetMuonSubtrDeltaPhi": "muonSubtrDeltaPhi",
+        "JetChEmEF": "chEmEF",
+        "JetNeEmEF": "neEmEF",
+        "CorrT1JetPt": "rawPt",
+        "CorrT1JetPhi": "phi",
+        "CorrT1JetEta": "eta",
+        "CorrT1JetArea": "area",
+        "CorrT1JetMuonSubtrFactor": "muonSubtrFactor",
+        "CorrT1JetMuonSubtrDeltaPhi": "muonSubtrDeltaPhi",
+        "CorrT1JetEmEF": "EmEF",
+        "CorrT1JetJERSmearFactor": "jerSmearFactor",
+    }
+
+
+def _type1_test_met(size, dx=0.0, dy=0.0):
+    met = ak.Array(
+        {
+            "pt": np.full(size, 100.0),
+            "phi": np.zeros(size),
+            "MetUnclustEnUpDeltaX": np.full(size, dx),
+            "MetUnclustEnUpDeltaY": np.full(size, dy),
+        }
+    )
+    raw_met = ak.Array({"pt": np.full(size, 100.0), "phi": np.zeros(size)})
+    return met, raw_met
+
+
+def _type1_test_jet(raw_pt, *, eta=0.0, phi=0.0, muon=0.0, dphi=0.0, em=0.0):
+    return {
+        "pt_raw": raw_pt,
+        "pt": 2.0 * raw_pt,
+        "eta": eta,
+        "phi": phi,
+        "area": 1.0,
+        "muonSubtrFactor": muon,
+        "muonSubtrDeltaPhi": dphi,
+        "chEmEF": em,
+        "neEmEF": 0.0,
+    }
+
+
+def _type1_test_corrt1_jet(raw_pt, *, eta=0.0, phi=0.0, muon=0.0, dphi=0.0, em=0.0):
+    return {
+        "rawPt": raw_pt,
+        "eta": eta,
+        "phi": phi,
+        "area": 1.0,
+        "muonSubtrFactor": muon,
+        "muonSubtrDeltaPhi": dphi,
+        "EmEF": em,
+    }
+
+
 def test_corrected_met_type1_hardcoded():
-    """Verify Type-1 corrected MET matches hardcoded expectations for the first 5 events."""
-    from coffea.jetmet_tools import CorrectedMETFactory, FactorizedJetCorrector
+    """Check Type-1 recipe arithmetic."""
+    from coffea.jetmet_tools import CorrectedMETFactory
+
+    name_map = _type1_test_name_map()
+    factory = CorrectedMETFactory(
+        name_map,
+        jec_L1=_ConstantCorrector(1.0),
+        jec_L1L2L3=_ConstantCorrector(2.0),
+    )
+
+    # Each event isolates one component:
+    jets = ak.Array(
+        [
+            [_type1_test_jet(20.0)],  # Jet-only
+            [],  # CorrT1-only
+            [_type1_test_jet(20.0)],  # Combined
+            [_type1_test_jet(7.5)],  # corrected pT = 15: rejected
+            [_type1_test_jet(20.0, eta=5.2)],  # eta boundary: rejected
+            [_type1_test_jet(20.0, em=0.9)],  # EM boundary: rejected
+            [_type1_test_jet(8.0)],  # corrected pT = 16: accepted
+            [_type1_test_jet(20.0, muon=0.25, dphi=np.pi / 2.0)],  # Muon subtraction
+            [],
+            [],
+            [],
+            [],
+        ]
+    )
+    corrt1jets = ak.Array(
+        [
+            [],
+            [_type1_test_corrt1_jet(10.0)],
+            [_type1_test_corrt1_jet(10.0)],
+            [],
+            [],
+            [],
+            [],
+            [],
+            [_type1_test_corrt1_jet(7.5)],  # corrected pT = 15: rejected
+            [_type1_test_corrt1_jet(10.0, eta=5.2)],  # eta boundary: rejected
+            [_type1_test_corrt1_jet(10.0, em=0.9)],  # EM boundary: rejected
+            [_type1_test_corrt1_jet(8.0)],  # corrected pT = 16: accepted
+        ]
+    )
+    met, raw_met = _type1_test_met(len(jets))
+    corrected = factory.build(
+        met, jets, lazy_cache=None, RawMET=raw_met, CorrT1METJets=corrt1jets
+    )
+
+    assert np.allclose(
+        ak.to_numpy(corrected.pt[:7]), [80.0, 90.0, 70.0, 100.0, 100.0, 100.0, 92.0]
+    )
+    assert np.allclose(ak.to_numpy(corrected.phi[:7]), 0.0, atol=1e-12)
+    assert np.isclose(corrected.pt[7], np.hypot(100.0, 15.0))
+    assert np.isclose(corrected.phi[7], np.arctan2(-15.0, 100.0))
+    assert np.allclose(ak.to_numpy(corrected.pt[8:12]), [100.0, 100.0, 100.0, 92.0])
+    assert np.allclose(ak.to_numpy(corrected.phi[8:12]), 0.0, atol=1e-12)
+
+    # The smeared event checks nominal JER, JER up/down on both collections,
+    # JES on both collections, the nominal-JER reference, and a
+    # two-dimensional unclustered-energy displacement.
+    jet = _type1_test_jet(20.0)
+    jet.update(
+        {
+            "pt": 44.0,
+            "pt_jec": 40.0,
+            "jet_energy_resolution_correction": 1.1,
+            "JER": {"up": {"pt": 48.0}, "down": {"pt": 36.0}},
+            "JES_Total": {"up": {"pt": 44.0}, "down": {"pt": 44.0}},
+        }
+    )
+    corrt1jet = _type1_test_corrt1_jet(10.0)
+    corrt1jet.update(
+        {
+            "jerSmearFactor": 1.1,
+            "JER": {
+                "up": {"jerSmearFactor": 1.2},
+                "down": {"jerSmearFactor": 0.9},
+            },
+        }
+    )
+    met, raw_met = _type1_test_met(1, dx=2.0, dy=3.0)
+    smeared = CorrectedMETFactory(
+        name_map,
+        jec_L1=_ConstantCorrector(1.0),
+        jec_L1L2L3=_ConstantCorrector(2.0),
+        jes_uncertainties={"JES_Total": _ConstantCorrector(0.1)},
+        is_t1_smeared_met=True,
+    ).build(
+        met,
+        ak.Array([[jet]]),
+        lazy_cache=None,
+        RawMET=raw_met,
+        CorrT1METJets=ak.Array([[corrt1jet]]),
+    )
+
+    assert np.isclose(smeared.pt[0], 64.0)
+    assert np.isclose(smeared.phi[0], 0.0)
+    assert np.isclose(smeared.JER.up.pt[0], 58.0)
+    assert np.isclose(smeared.JER.down.pt[0], 76.0)
+    assert np.isclose(smeared.JES_Total.up.pt[0], 58.0)
+    assert np.isclose(smeared.JES_Total.down.pt[0], 70.0)
+    assert np.isclose(smeared.MET_UnclusteredEnergy.up.pt[0], np.hypot(66.0, 3.0))
+    assert np.isclose(smeared.MET_UnclusteredEnergy.up.phi[0], np.arctan2(3.0, 66.0))
+    assert np.isclose(smeared.MET_UnclusteredEnergy.down.pt[0], np.hypot(62.0, 3.0))
+    assert np.isclose(smeared.MET_UnclusteredEnergy.down.phi[0], np.arctan2(-3.0, 62.0))
+
+
+def test_corrected_met_type1_correctionlib_total_jes():
+    """Tests correctionlib Total-JES Type-1 corrections"""
+    correctionlib = pytest.importorskip("correctionlib")
+    from coffea.jetmet_tools import CorrectedMETFactory, CorrectionLibJEC
 
     s = _build_type1_summer22_inputs()
-    ev, name_map = s["evaluator"], s["name_map"]
-    corrected_jets, pfmet, raw_met, corrt1jets, jec_cache = (
-        s["corrected_jets"],
-        s["pfmet"],
-        s["raw_met"],
-        s["corrt1jets"],
-        s["jec_cache"],
+    name_map = s["name_map"]
+    corrected_jets = s["corrected_jets"]
+    nominal_variants = ak.zip(
+        {"up": corrected_jets, "down": corrected_jets},
+        depth_limit=1,
+        with_name="JetSystematic",
     )
+    corrected_jets = ak.with_field(corrected_jets, nominal_variants, "JES_Total")
 
-    # .txt-based
-    jec_L1_txt = FactorizedJetCorrector(
-        **{_SUMMER22_LEVELS[0]: ev[_SUMMER22_LEVELS[0]]}
+    cset = correctionlib.CorrectionSet.from_file(
+        "tests/samples/jet_jerc_Summer22_V3.json.gz"
     )
-    jec_L1L2L3_txt = FactorizedJetCorrector(
-        **{name: ev[name] for name in _SUMMER22_LEVELS}
+    jec_L1 = CorrectionLibJEC(cset[f"{_SUMMER22_TAG}_L1FastJet_{_SUMMER22_JT}"])
+    jec_L1L2L3 = CorrectionLibJEC(
+        cset.compound[f"{_SUMMER22_TAG}_L1L2L3Res_{_SUMMER22_JT}"]
     )
-    met_txt = CorrectedMETFactory(
-        name_map, jec_L1L2L3=jec_L1L2L3_txt, jec_L1=jec_L1_txt
+    total_jes = CorrectionLibJEC(cset[f"{_SUMMER22_TAG}_Total_{_SUMMER22_JT}"])
+    corrected_met = CorrectedMETFactory(
+        name_map,
+        jec_L1L2L3=jec_L1L2L3,
+        jec_L1=jec_L1,
+        jes_uncertainties={"JES_Total": total_jes},
     ).build(
-        pfmet,
+        s["pfmet"],
         corrected_jets,
-        lazy_cache=jec_cache,
-        RawMET=raw_met,
-        CorrT1METJets=corrt1jets,
+        lazy_cache=s["jec_cache"],
+        RawMET=s["raw_met"],
+        CorrT1METJets=s["corrt1jets"],
     )
 
-    # Expected values for first 5 events
-    expected_pt = [
-        56.71658517976303,
-        65.9617027504427,
-        36.44936318875199,
-        29.049212550884096,
-        38.90181763646251,
-    ]
-    expected_phi = [
-        2.529857014684793,
-        -1.0578153037237557,
-        0.10473577139427523,
-        -2.6176013801134985,
-        -2.7193310575000793,
-    ]
-
-    assert np.allclose(ak.to_numpy(met_txt.pt[:5]), np.array(expected_pt), rtol=1e-5)
-    assert np.allclose(ak.to_numpy(met_txt.phi[:5]), np.array(expected_phi), rtol=1e-5)
+    assert "JES_Total" in ak.fields(corrected_met)
+    assert ak.fields(corrected_met.JES_Total) == ["up", "down"]
+    for direction in ("up", "down"):
+        variation = corrected_met.JES_Total[direction]
+        assert "pt" in ak.fields(variation)
+        assert "phi" in ak.fields(variation)
+        assert ak.all(np.isfinite(variation.pt))
+        assert ak.all(np.isfinite(variation.phi))
+    assert not ak.all(corrected_met.JES_Total.up.pt == corrected_met.pt)
+    assert not ak.all(corrected_met.JES_Total.down.pt == corrected_met.pt)
+    assert not ak.all(corrected_met.JES_Total.up.pt == corrected_met.JES_Total.down.pt)
