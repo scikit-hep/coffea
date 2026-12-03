@@ -75,13 +75,13 @@ Strict dependencies
 
 The following are installed automatically when you install coffea with pip:
 
-- `numpy <https://scipy.org/install.html>`__ (1.15+);
+- `numpy <https://scipy.org/install.html>`__ (1.18+, below 2);
 - `uproot <https://github.com/scikit-hep/uproot4>`__ for interacting with ROOT files and handling their data transparently;
 - `awkward-array <https://github.com/scikit-hep/awkward-1.0>`__ to manipulate complex-structured columnar data, such as jagged arrays;
 - `numba <https://numba.pydata.org/>`__ just-in-time compilation of python functions;
 - `scipy <https://scipy.org/scipylib/index.html>`__ for many statistical functions;
 - `matplotlib <https://matplotlib.org/>`__ as a plotting backend;
-- and other utility packages, as enumerated in ``setup.py``.
+- and other utility packages, as enumerated in ``pyproject.toml``.
 
 .. inclusion-marker-3-do-not-remove
 
