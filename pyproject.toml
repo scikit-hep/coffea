@@ -110,10 +110,10 @@ build.hooks.vcs.version-file = "coffea/_version.py"
 packages = ["coffea"]
 
 [tool.hatch.build.targets.sdist]
-include = [
+only-include = [
+    "coffea",
     "README.rst",
     "LICENSE",
-    "coffea/processor/templates/*.tmpl",
 ]
 
 [tool.pytest.ini_options]
