@@ -141,3 +141,23 @@ def test_processor_newaccumulator():
         proc.accumulator,
     )
     assert out[0]["itemsum"] == 45
+
+
+def _one_or_fail_late(x):
+    import time
+
+    if x == 5:
+        time.sleep(1)
+        raise RuntimeError("simulated failure")
+    return {"n": 1}
+
+
+def test_futures_recoverable_keeps_locally_merged_results():
+    from coffea.processor import FuturesExecutor
+
+    # with merging=False the watcher merges finished jobs as it goes, and that
+    # partial result used to be dropped when a later job failed
+    ex = FuturesExecutor(workers=2, recoverable=True, compression=None, status=False)
+    out, exc = ex(list(range(6)), _one_or_fail_late, None)
+    assert isinstance(exc, RuntimeError)
+    assert out == {"n": 5}

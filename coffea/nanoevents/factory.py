@@ -193,6 +193,8 @@ class NanoEventsFactory:
             io.IOBase,
         )
 
+        # only the str branch opens an fsspec handle for the shim to close
+        fs_file = None
         if isinstance(file, ftypes):
             table_file = pyarrow.parquet.ParquetFile(file, **parquet_options)
         elif isinstance(file, str):
