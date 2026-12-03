@@ -3,7 +3,7 @@ import awkward
 import numbers
 
 
-class lookup_base(object):
+class lookup_base:
     """Base class for all objects that do some sort of value or function lookup"""
 
     def __init__(self):

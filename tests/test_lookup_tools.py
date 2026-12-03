@@ -1,5 +1,3 @@
-from __future__ import print_function, division
-
 import os
 from coffea import lookup_tools
 from coffea.lookup_tools.json_converters import convert_histo_json_file
@@ -572,7 +570,7 @@ def test_554():
     out = convert_histo_root_file(f_in)
     assert out
     # check that output does not contain any Directory-like keys
-    rfkeys = set(k.rsplit(";")[0] for k in rf.keys())
+    rfkeys = {k.rsplit(";")[0] for k in rf.keys()}
     assert all(
         not isinstance(rf[k], uproot.ReadOnlyDirectory)
         for k, _ in out.keys()

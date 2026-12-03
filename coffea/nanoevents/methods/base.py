@@ -52,7 +52,7 @@ class Systematic:
     def _build_variations(
         self,
         name: str,
-        what: Union[str, List[str], Tuple[str]],
+        what: Union[str, list[str], tuple[str]],
         varying_function: Callable,
     ):
         """
@@ -84,7 +84,7 @@ class Systematic:
         self,
         name: str,
         kind: str,
-        what: Union[str, List[str], Tuple[str]],
+        what: Union[str, list[str], tuple[str]],
         varying_function: Callable,
     ):
         """

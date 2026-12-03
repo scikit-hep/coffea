@@ -183,10 +183,10 @@ class NanoAODSchema(BaseSchema):
 
     def _build_collections(self, branch_forms):
         # parse into high-level records (collections, list collections, and singletons)
-        collections = set(k.split("_")[0] for k in branch_forms)
-        collections -= set(
+        collections = {k.split("_")[0] for k in branch_forms}
+        collections -= {
             k for k in collections if k.startswith("n") and k[1:] in collections
-        )
+        }
         isData = "GenPart" not in collections
 
         # Create offsets virtual arrays

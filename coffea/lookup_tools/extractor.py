@@ -1,4 +1,3 @@
-from __future__ import print_function
 import os
 
 from coffea.lookup_tools.evaluator import evaluator
@@ -35,7 +34,7 @@ file_converters = {
 }
 
 
-class extractor(object):
+class extractor:
     """
     This class defines a common entry point for defining functions that extract
     the inputs to build lookup tables from various kinds of files.
@@ -75,7 +74,7 @@ class extractor(object):
         if self._finalized:
             raise Exception("extractor is finalized cannot add new weights!")
         if local_name in self._names.keys():
-            raise Exception('weights name "{}" already defined'.format(local_name))
+            raise Exception(f'weights name "{local_name}" already defined')
         self._names[local_name] = len(self._weights)
         self._types.append(thetype)
         self._weights.append(weights)
@@ -136,7 +135,7 @@ class extractor(object):
         weights = self._filecache[thefile]
         names = {key[0]: key[1] for key in weights.keys()}
         if name not in names.keys():
-            raise Exception('Weights named "{}" not in {}!'.format(name, thefile))
+            raise Exception(f'Weights named "{name}" not in {thefile}!')
         return (weights[(name, names[name])], names[name])
 
     def finalize(self, reduce_list=None):
@@ -153,7 +152,7 @@ class extractor(object):
             weights = []
             for i, name in enumerate(reduce_list):
                 if name not in self._names:
-                    raise Exception('Weights named "{}" not in extractor!'.format(name))
+                    raise Exception(f'Weights named "{name}" not in extractor!')
                 names[name] = i
                 types.append(self._types[self._names[name]])
                 weights.append(self._weights[self._names[name]])

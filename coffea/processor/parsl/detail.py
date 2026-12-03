@@ -70,9 +70,9 @@ def derive_chunks(filename, treename, chunksize, ds, timeout=10):
 
 
 def _parsl_get_chunking(filelist, chunksize, status=True, timeout=10):
-    futures = set(
+    futures = {
         derive_chunks(fn, tn, chunksize, ds, timeout=timeout) for ds, fn, tn in filelist
-    )
+    }
 
     items = []
 

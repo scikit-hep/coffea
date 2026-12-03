@@ -36,7 +36,7 @@ class jec_uncertainty_lookup(lookup_base):
         The constructor takes the output of the "convert_junc_txt_file"
         text file converter, which returns a formula, bins, and an interpolation table.
         """
-        super(jec_uncertainty_lookup, self).__init__()
+        super().__init__()
         self._dim_order = bins_and_orders[1]
         self._bins = bins_and_orders[0]
         self._eval_vars = knots_and_vars[1]

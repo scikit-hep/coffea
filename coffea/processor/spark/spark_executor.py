@@ -76,7 +76,7 @@ def _get_ds_bistream(item):
     return out
 
 
-class SparkExecutor(object):
+class SparkExecutor:
     _template_name = "spark.py.tmpl"
 
     def __init__(self):

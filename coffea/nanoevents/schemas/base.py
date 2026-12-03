@@ -49,7 +49,7 @@ def zip_forms(forms, name, record_name=None, offsets=None, bypass=False):
     elif all(form["class"] == "NumpyArray" for form in forms.values()):
         record = {
             "class": "RecordArray",
-            "contents": {k: form for k, form in forms.items()},
+            "contents": {**forms},
             "form_key": quote("!invalid," + name),
         }
         if record_name is not None:
@@ -59,7 +59,7 @@ def zip_forms(forms, name, record_name=None, offsets=None, bypass=False):
     elif all("class" in form for form in forms.values()) and not bypass:
         record = {
             "class": "RecordArray",
-            "contents": {k: form for k, form in forms.items()},
+            "contents": {**forms},
             "form_key": quote("!invalid," + name),
         }
         if record_name is not None:

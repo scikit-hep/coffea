@@ -1,4 +1,3 @@
-from __future__ import division
 from collections import namedtuple
 import numpy
 from coffea.processor.accumulator import AccumulatorABC
@@ -19,7 +18,7 @@ except NameError:
 try:
     from collections.abc import Sequence
 except ImportError:
-    from collections import Sequence
+    from collections.abc import Sequence
 
 MaybeSumSlice = namedtuple("MaybeSumSlice", ["start", "stop", "sum"])
 
@@ -71,7 +70,7 @@ def overflow_behavior(overflow):
 
 
 @functools.total_ordering
-class Interval(object):
+class Interval:
     """Real number interval
 
     Totally ordered, assuming no overlap in intervals.
@@ -92,7 +91,7 @@ class Interval(object):
         self._label = label
 
     def __repr__(self):
-        return "<%s (%s) instance at 0x%0x>" % (
+        return "<{} ({}) instance at 0x{:0x}>".format(
             self.__class__.__name__,
             str(self),
             id(self),
@@ -105,7 +104,7 @@ class Interval(object):
             return "(nanflow)"
         # string representation of floats is apparently a touchy subject.. further reading:
         # https://stackoverflow.com/questions/25898733/why-does-strfloat-return-more-digits-in-python-3-than-python-2
-        return "%s%.12g, %.12g)" % (
+        return "{}{:.12g}, {:.12g})".format(
             "(" if self._lo == -numpy.inf else "[",
             self._lo,
             self._hi,
@@ -166,7 +165,7 @@ class Interval(object):
 
 
 @functools.total_ordering
-class StringBin(object):
+class StringBin:
     """A string used to fill a sparse axis
 
     Totally ordered, lexicographically by name.
@@ -194,7 +193,7 @@ class StringBin(object):
         self._label = label
 
     def __repr__(self):
-        return "<%s (%s) instance at 0x%0x>" % (
+        return "<{} ({}) instance at 0x{:0x}>".format(
             self.__class__.__name__,
             self.name,
             id(self),
@@ -231,7 +230,7 @@ class StringBin(object):
         self._label = lbl
 
 
-class Axis(object):
+class Axis:
     """
     Axis: Base class for any type of axis
     Derived classes should implement, at least, an equality override
@@ -246,7 +245,7 @@ class Axis(object):
         self._label = label
 
     def __repr__(self):
-        return "<%s (name=%s) instance at 0x%0x>" % (
+        return "<{} (name={}) instance at 0x{:0x}>".format(
             self.__class__.__name__,
             self._name,
             id(self),
@@ -320,7 +319,7 @@ class Cat(SparseAxis):
     """
 
     def __init__(self, name, label, sorting="identifier"):
-        super(Cat, self).__init__(name, label)
+        super().__init__(name, label)
         # In all cases key == value.name
         self._bins = {}
         self._sorting = sorting
@@ -351,7 +350,7 @@ class Cat(SparseAxis):
 
     def __eq__(self, other):
         # Sparse, so as long as name is the same
-        return super(Cat, self).__eq__(other)
+        return super().__eq__(other)
 
     def __getitem__(self, index):
         if not isinstance(index, StringBin):
@@ -392,7 +391,7 @@ class Cat(SparseAxis):
             out = self._sorted[start:stop]
         else:
             raise IndexError(
-                "Cannot understand slice %r on axis %r" % (the_slice, self)
+                "Cannot understand slice {!r} on axis {!r}".format(the_slice, self)
             )
         return [self._bins[k] for k in out]
 
@@ -473,7 +472,7 @@ class Bin(DenseAxis):
     """
 
     def __init__(self, name, label, n_or_arr, lo=None, hi=None):
-        super(Bin, self).__init__(name, label)
+        super().__init__(name, label)
         self._lazy_intervals = None
         if isinstance(n_or_arr, (list, numpy.ndarray)):
             self._uniform = False
@@ -589,7 +588,7 @@ class Bin(DenseAxis):
 
     def __eq__(self, other):
         if isinstance(other, DenseAxis):
-            if not super(Bin, self).__eq__(other):
+            if not super().__eq__(other):
                 return False
             if self._uniform != other._uniform:
                 return False
@@ -598,7 +597,7 @@ class Bin(DenseAxis):
             if not self._uniform and not all(self._bins == other._bins):
                 return False
             return True
-        return super(Bin, self).__eq__(other)
+        return super().__eq__(other)
 
     def __getitem__(self, index):
         return self._intervals[index]
@@ -680,7 +679,9 @@ class Bin(DenseAxis):
             isinstance(v, Interval) for v in the_slice
         ):
             raise NotImplementedError("Slice histogram from list of intervals")
-        raise IndexError("Cannot understand slice %r on axis %r" % (the_slice, self))
+        raise IndexError(
+            "Cannot understand slice {!r} on axis {!r}".format(the_slice, self)
+        )
 
     def reduced(self, islice):
         """Return a new axis with reduced binning
@@ -853,7 +854,7 @@ class Hist(AccumulatorABC):
         self._sumw2 = None
 
     def __repr__(self):
-        return "<%s (%s) instance at 0x%0x>" % (
+        return "<{} ({}) instance at 0x{:0x}>".format(
             self.__class__.__name__,
             ",".join(d.name for d in self.axes()),
             id(self),
@@ -898,7 +899,7 @@ class Hist(AccumulatorABC):
         """Get an ``Axis`` object"""
         if axis_name in self._axes:
             return self._axes[self._axes.index(axis_name)]
-        raise KeyError("No axis %s found in %r" % (axis_name, self))
+        raise KeyError("No axis {} found in {!r}".format(axis_name, self))
 
     def axes(self):
         """Get all axes in this histogram"""
@@ -948,9 +949,9 @@ class Hist(AccumulatorABC):
         """Checks if this histogram is compatible with another, i.e. they have identical binning"""
         if self.dim() != other.dim():
             return False
-        if set(d.name for d in self.sparse_axes()) != set(
+        if {d.name for d in self.sparse_axes()} != {
             d.name for d in other.sparse_axes()
-        ):
+        }:
             return False
         if not all(d1 == d2 for d1, d2 in zip(self.dense_axes(), other.dense_axes())):
             return False
@@ -1066,12 +1067,14 @@ class Hist(AccumulatorABC):
         if not all(d.name in values for d in self._axes):
             missing = ", ".join(d.name for d in self._axes if d.name not in values)
             raise ValueError(
-                "Not all axes specified for %r.  Missing: %s" % (self, missing)
+                "Not all axes specified for {!r}.  Missing: {}".format(self, missing)
             )
         if not all(name in self._axes for name in values):
             extra = ", ".join(name for name in values if name not in self._axes)
             raise ValueError(
-                "Unrecognized axes specified for %r.  Extraneous: %s" % (self, extra)
+                "Unrecognized axes specified for {!r}.  Extraneous: {}".format(
+                    self, extra
+                )
             )
 
         if weight is not None and self._sumw2 is None:

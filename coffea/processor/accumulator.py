@@ -3,7 +3,8 @@ import operator
 from abc import ABCMeta, abstractmethod
 from collections import defaultdict
 from collections.abc import MutableMapping, MutableSet
-from typing import Iterable, Optional, TypeVar, Union
+from typing import Optional, TypeVar, Union
+from collections.abc import Iterable
 
 try:
     from typing import Protocol, runtime_checkable  # type: ignore
@@ -214,7 +215,7 @@ class value_accumulator(AccumulatorABC):
             defrepr = self.default_factory.__name__
         else:
             defrepr = repr(self.default_factory)
-        return "value_accumulator(%s, %r)" % (defrepr, self.value)
+        return "value_accumulator({}, {!r})".format(defrepr, self.value)
 
     def identity(self):
         return value_accumulator(self.default_factory)

@@ -685,7 +685,7 @@ class CoffeaVineTask(PythonTask):
         m.soft_terminate(self)
 
     def debug_info(self):
-        msg = "{} with '{}' result.".format(self.itemid, self.result)
+        msg = f"{self.itemid} with '{self.result}' result."
         return msg
 
     def exhausted(self):
@@ -748,7 +748,7 @@ class CoffeaVineTask(PythonTask):
 class PreProcTask(CoffeaVineTask):
     def __init__(self, m, fn, item, itemid=None):
         if not itemid:
-            itemid = "pre_{}".format(CoffeaVineTask.tasks_counter)
+            itemid = f"pre_{CoffeaVineTask.tasks_counter}"
 
         self.item = item
 
@@ -775,7 +775,7 @@ class PreProcTask(CoffeaVineTask):
     def debug_info(self):
         i = self.item
         msg = super().debug_info()
-        return "{} {}".format((i.dataset, i.filename, i.treename), msg)
+        return f"{(i.dataset, i.filename, i.treename)} {msg}"
 
 
 class ProcTask(CoffeaVineTask):
@@ -783,7 +783,7 @@ class ProcTask(CoffeaVineTask):
         self.size = len(item)
 
         if not itemid:
-            itemid = "p_{}".format(CoffeaVineTask.tasks_counter)
+            itemid = f"p_{CoffeaVineTask.tasks_counter}"
 
         self.item = item
         super().__init__(m, fn, [item], itemid, bring_back_output=bring_back_output)
@@ -874,7 +874,7 @@ class AccumTask(CoffeaVineTask):
         self, m, fn, tasks_to_accumulate, itemid=None, bring_back_output=False
     ):
         if not itemid:
-            itemid = "accum_{}".format(CoffeaVineTask.tasks_counter)
+            itemid = f"accum_{CoffeaVineTask.tasks_counter}"
 
         self.tasks_to_accumulate = tasks_to_accumulate
         self.size = sum(len(t) for t in self.tasks_to_accumulate)
@@ -982,9 +982,7 @@ def _get_x509_proxy(x509_proxy=None):
     if x509_proxy:
         return x509_proxy
 
-    x509_proxy = join(
-        os.environ.get("TMPDIR", "/tmp"), "x509up_u{}".format(os.getuid())
-    )
+    x509_proxy = join(os.environ.get("TMPDIR", "/tmp"), f"x509up_u{os.getuid()}")
     if os.path.exists(x509_proxy):
         return x509_proxy
 
@@ -1091,7 +1089,7 @@ def _decompress(item):
         return item
 
 
-class _compression_wrapper(object):
+class _compression_wrapper:
     def __init__(self, level, function, name=None):
         self.level = level
         self.function = function

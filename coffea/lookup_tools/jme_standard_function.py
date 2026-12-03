@@ -20,10 +20,10 @@ def wrap_formula(fstr, varlist):
     val = fstr
     try:
         val = float(fstr)
-        fstr = "numpy.full_like(%s,%f)" % (varlist[0], val)
+        fstr = "numpy.full_like({},{:f})".format(varlist[0], val)
     except ValueError:
         val = fstr
-    lstr = "lambda %s: %s" % (",".join(varlist), fstr)
+    lstr = "lambda {}: {}".format(",".join(varlist), fstr)
     func = eval(lstr)
     return func
 
@@ -90,7 +90,7 @@ class jme_standard_function(lookup_base):
         The constructor takes the output of the "convert_jec(jr)_txt_file"
         text file converter, which returns a formula, bins, and parameter values.
         """
-        super(jme_standard_function, self).__init__()
+        super().__init__()
         self._dim_order = bins_and_orders[1]
         self._bins = bins_and_orders[0]
         self._eval_vars = clamps_and_vars[2]

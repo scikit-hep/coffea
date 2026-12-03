@@ -57,7 +57,7 @@ def _hex(string):
     try:
         return string.hex()
     except AttributeError:
-        return "".join("{:02x}".format(ord(c)) for c in string)
+        return "".join(f"{ord(c):02x}" for c in string)
 
 
 def _ascii(maybebytes):
@@ -99,7 +99,7 @@ def _ensure_flat(array, allow_missing=False):
     return array
 
 
-def _exception_chain(exc: BaseException) -> List[BaseException]:
+def _exception_chain(exc: BaseException) -> list[BaseException]:
     """Retrieves the entire exception chain as a list."""
     ret = []
     while isinstance(exc, BaseException):
@@ -154,9 +154,9 @@ def deprecate(exception, version, date=None):
             date = ""
         else:
             date = " (target date: " + date + ")"
-        message = """In coffea version {0}{1}, this will be an error.
+        message = """In coffea version {}{}, this will be an error.
 (Set coffea.deprecations_as_errors = True to get a stack trace now.)
-{2}: {3}""".format(version, date, type(exception).__name__, str(exception))
+{}: {}""".format(version, date, type(exception).__name__, str(exception))
         warnings.warn(message, FutureWarning)
 
 

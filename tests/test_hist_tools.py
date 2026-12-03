@@ -1,5 +1,3 @@
-from __future__ import print_function, division
-
 from coffea import hist
 import numpy as np
 import awkward as ak
@@ -176,9 +174,10 @@ def test_hist():
     h_mascots.scale({("goose", "honk"): 2.0}, axis=("animal", "vocalization"))
     h_species = h_mascots.group("animal", species_class, classes)
 
-    assert set(h_species.integrate("vocalization").values().keys()) == set(
-        [("birds",), ("mammals",)]
-    )
+    assert set(h_species.integrate("vocalization").values().keys()) == {
+        ("birds",),
+        ("mammals",),
+    }
     nbirds_bin = np.sum(
         (goose_h >= 0.5) & (goose_h < 1) & (goose_w > 10) & (goose_w < 100)
     )
@@ -289,10 +288,6 @@ def test_hist_serdes_labels():
     assert h._axes == hnew._axes
 
 
-@pytest.mark.skipif(
-    sys.version_info < (3, 4),
-    reason="requires python3.4 or higher, test file is pickle proto 4",
-)
 def test_hist_compat():
     from coffea.util import load
 

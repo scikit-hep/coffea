@@ -89,23 +89,19 @@ class PDUNESchema(BaseSchema):
         V4Var = ["Px", "Py", "Pz", "E"]
         # get suffix, check if it ends with X,Y, or Z
         V3Sets = [
-            set(
-                [
-                    b.split("_")[-1][:-1]
-                    for b in self._filter_branches(all_branches, "*%s" % V)
-                ]
-            )
+            {
+                b.split("_")[-1][:-1]
+                for b in self._filter_branches(all_branches, "*%s" % V)
+            }
             for V in V3Var
         ]
         V3Set = V3Sets[0].intersection(V3Sets[1], V3Sets[2])
 
         V4Sets = [
-            set(
-                [
-                    b.split("_")[-1][: -len(V)]
-                    for b in self._filter_branches(all_branches, "*%s" % V)
-                ]
-            )
+            {
+                b.split("_")[-1][: -len(V)]
+                for b in self._filter_branches(all_branches, "*%s" % V)
+            }
             for V in V4Var
         ]
         V4Set = V4Sets[0].intersection(V4Sets[1], V4Sets[2])

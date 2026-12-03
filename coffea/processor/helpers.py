@@ -2,7 +2,7 @@ from coffea.util import deprecate
 import numpy
 
 
-class Weights(object):
+class Weights:
     """Container for event weights and associated systematic shifts
 
     This container keeps track of correction factors and systematic
@@ -155,7 +155,7 @@ class Weights(object):
         return keys
 
 
-class PackedSelection(object):
+class PackedSelection:
     """Store boolean mask vectors in a compact manner
 
     This class can store several boolean masks (cuts, selections) and
