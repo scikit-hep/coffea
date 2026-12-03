@@ -3,12 +3,8 @@ class json_lookup:
         self.values = wrapped_values
 
     def __call__(self, run, lumi):
-        mu = []
-        for i in range(len(run)):
-            run_ = str(run[i])
-            lumi_ = lumi[i]
-            if run_ not in self.values.keys() or lumi_ not in self.values[run_].keys():
-                print("    \033[91m run:lumi %s:%s not found \033[00m" % (run_, lumi_))
-            else:
-                mu.append(self.values[run_][lumi_])
-        return mu
+        out = []
+        for r, ls in zip(run, lumi):
+            table = self.values.get(str(r))
+            out.append(None if table is None else table.get(ls))
+        return out
