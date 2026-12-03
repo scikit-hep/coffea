@@ -10,6 +10,7 @@ packages such as `histbook <https://github.com/scikit-hep/histbook>`__ (deprecat
 `histogram <https://docs.scipy.org/doc/numpy/reference/generated/numpy.histogram.html>`__ utilities.
 
 """
+
 from .hist_tools import (
     Hist,
     Bin,

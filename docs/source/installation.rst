@@ -11,7 +11,7 @@ To try coffea now, without installing anything, you can experiment with our
 Platform support
 ----------------
 Coffea is a python package distributed via `PyPI <https://pypi.org/project/coffea>`_. A python installation is required to use coffea.
-Python version 3.6 or newer is required.
+Python 3.9, 3.10 or 3.11 is required.
 
 All functional features in each supported python version are routinely tested.
 You can see the python version you have installed by typing the following at the command prompt:
@@ -95,12 +95,12 @@ Install via cvmfs
 -----------------
 Although the local installation can work anywhere, if the base environment does not already have most of the coffea dependencies, then the user-local package directory can become quite bloated.
 An option to avoid this bloat is to use a base python environment provided via `CERN LCG <https://ep-dep-sft.web.cern.ch/document/lcg-releases>`_, which is available on any system that has the `cvmfs <https://cernvm.cern.ch/portal/filesystem>`_ directory ``/cvmfs/sft.cern.ch/`` mounted.
-Simply source a LCG release (shown here: 98python3) and install:
+Simply source a LCG release (shown here: LCG_105, which has python 3.9 and awkward 1) and install:
 
 .. code-block:: bash
 
-  # check your platform: CC7 shown below, for SL6 it would be "x86_64-slc6-gcc8-opt"
-  source /cvmfs/sft.cern.ch/lcg/views/LCG_98python3/x86_64-centos7-gcc9-opt/setup.sh  # or .csh, etc.
+  # check your platform: EL9 shown below
+  source /cvmfs/sft.cern.ch/lcg/views/LCG_105/x86_64-el9-gcc13-opt/setup.sh  # or .csh, etc.
   pip install --user coffea
 
 This method can be fragile, since the LCG-distributed packages may conflict with the coffea dependencies. In general it is better to define your own environment or use an image.
@@ -147,14 +147,14 @@ A complete example that runs at FNAL LPC is shown `in this gist <https://gist.gi
 LCG-based
 ~~~~~~~~~
 There are not many locations to edit to make a venv portable, and some sed hacks can save the day.
-Here is an example of a bash script that installs coffea on top of the LCG 98python3 software stack inside a portable virtual environment,
+Here is an example of a bash script that installs coffea on top of the LCG_105 software stack inside a portable virtual environment,
 with the caveat that cvmfs must be visible from batch workers:
 
 .. code-block:: bash
 
   #!/usr/bin/env bash
   NAME=coffeaenv
-  LCG=/cvmfs/sft.cern.ch/lcg/views/LCG_98python3/x86_64-centos7-gcc9-opt
+  LCG=/cvmfs/sft.cern.ch/lcg/views/LCG_105/x86_64-el9-gcc13-opt
 
   source $LCG/setup.sh
   # following https://aarongorka.com/blog/portable-virtualenv/, an alternative is https://github.com/pantsbuild/pex

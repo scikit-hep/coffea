@@ -8,7 +8,7 @@ from coffea.nanoevents.util import quote, tuple_to_key
 
 class TrivialUprootOpener(UUIDOpener):
     def __init__(self, uuid_pfnmap, uproot_options={}):
-        super(TrivialUprootOpener, self).__init__(uuid_pfnmap)
+        super().__init__(uuid_pfnmap)
         self._uproot_options = uproot_options
 
     def open_uuid(self, uuid):
@@ -76,7 +76,7 @@ class UprootSourceMapping(BaseSourceMapping):
     _fix_awkward_form_of_iter = True
 
     def __init__(self, fileopener, cache=None, access_log=None):
-        super(UprootSourceMapping, self).__init__(fileopener, cache, access_log)
+        super().__init__(fileopener, cache, access_log)
 
     @classmethod
     def _extract_base_form(cls, tree, iteritems_options={}):

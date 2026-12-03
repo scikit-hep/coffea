@@ -6,7 +6,6 @@ from coffea import processor
 from coffea.processor.test_items import NanoEventsProcessor
 from coffea.nanoevents import schemas
 
-
 if __name__ == "__main__":
     config_dict = {
         "skyhook": {

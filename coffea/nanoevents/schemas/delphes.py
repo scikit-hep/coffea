@@ -231,8 +231,8 @@ class DelphesSchema(BaseSchema):
             branch_forms[objname] = _tlorentz_vectorize(objname, form)
 
         # parse into high-level records (collections, list collections, and singletons)
-        collections = set(k.split("/")[0] for k in branch_forms)
-        collections -= set(k for k in collections if k.endswith("_size"))
+        collections = {k.split("/")[0] for k in branch_forms}
+        collections -= {k for k in collections if k.endswith("_size")}
 
         # Create offsets virtual arrays
         for name in collections:

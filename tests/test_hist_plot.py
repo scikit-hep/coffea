@@ -1,6 +1,3 @@
-# -*- coding: utf-8 -*-
-from __future__ import print_function, division
-
 import pytest
 
 from coffea.util import numpy as np

@@ -4,8 +4,8 @@ import urllib.parse
 
 
 def _build_record_array(
-    name: str, name_mapping: Dict[str, str], contents: Dict[str, Any], record_name: str
-) -> Dict[str, Any]:
+    name: str, name_mapping: dict[str, str], contents: dict[str, Any], record_name: str
+) -> dict[str, Any]:
     """Build a record array using the mapping we've got from the contents.
 
     Args:
@@ -35,7 +35,7 @@ def _build_record_array(
 class auto_schema(BaseSchema):
     """Build a schema using heuristics to imply a structure"""
 
-    def __init__(self, base_form: Dict[str, Any]):
+    def __init__(self, base_form: dict[str, Any]):
         """Create an auto schema by parsing the names of the incoming columns
 
         Notes:
@@ -51,7 +51,7 @@ class auto_schema(BaseSchema):
 
         # Get the collection names - anything with a common name before the "_".
         contents = self._form["contents"]
-        collections = set(k.split("_")[0] for k in contents if "_" in k)
+        collections = {k.split("_")[0] for k in contents if "_" in k}
 
         output = {}
         for c_name in collections:
@@ -78,9 +78,7 @@ class auto_schema(BaseSchema):
             record_name = (
                 "PtEtaPhiMCandidate"
                 if is_4vector_mass
-                else "PtEtaPhiECandidate"
-                if is_4vector_E
-                else "NanoCollection"
+                else "PtEtaPhiECandidate" if is_4vector_E else "NanoCollection"
             )
 
             record = _build_record_array(

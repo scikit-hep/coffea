@@ -41,7 +41,7 @@ class LocalExecutor(Executor):
         file_url: str,
         tree_name: Optional[str],
         data_type: str,
-        meta_data: Dict[str, str],
+        meta_data: dict[str, str],
         process_func: Callable,
         schema,
     ):

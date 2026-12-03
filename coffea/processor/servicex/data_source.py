@@ -27,7 +27,8 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-from typing import AsyncGenerator, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
+from collections.abc import AsyncGenerator
 
 from servicex import ServiceXDataset, StreamInfoPath, StreamInfoUrl
 from func_adl import ObjectStream, find_EventDataset
@@ -37,8 +38,8 @@ class DataSource:
     def __init__(
         self,
         query: ObjectStream,
-        metadata: Dict[str, str] = {},
-        datasets: List[ServiceXDataset] = [],
+        metadata: dict[str, str] = {},
+        datasets: list[ServiceXDataset] = [],
     ):
         self.query = query
         self.metadata = metadata
@@ -63,7 +64,7 @@ class DataSource:
 
     async def stream_result_file_uris(
         self, title: Optional[str] = None
-    ) -> AsyncGenerator[Tuple[str, str, StreamInfoUrl], None]:
+    ) -> AsyncGenerator[tuple[str, str, StreamInfoUrl], None]:
         """Launch all datasources off to servicex
 
         Yields:
@@ -91,7 +92,7 @@ class DataSource:
 
     async def stream_result_files(
         self, title: Optional[str] = None
-    ) -> AsyncGenerator[Tuple[str, str, StreamInfoPath], None]:
+    ) -> AsyncGenerator[tuple[str, str, StreamInfoPath], None]:
         """Launch all datasources at once off to servicex
 
         Yields:

@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-from __future__ import division
 import numpy
 import scipy.stats
 import warnings
@@ -645,7 +643,7 @@ def plotgrid(
     """
     import matplotlib.pyplot as plt
 
-    haxes = set(ax.name for ax in h.axes())
+    haxes = {ax.name for ax in h.axes()}
     nrow, ncol = 1, 1
     if row:
         row_identifiers = h.identifiers(row, overflow=row_overflow)
@@ -659,7 +657,7 @@ def plotgrid(
         haxes.remove(overlay)
     if len(haxes) > 1:
         raise ValueError(
-            "More than one dimension left: %s" % (",".join(ax for ax in haxes),)
+            "More than one dimension left: {}".format(",".join(ax for ax in haxes))
         )
     elif len(haxes) == 0:
         raise ValueError("Not enough dimensions available in %r" % h)
@@ -691,7 +689,7 @@ def plotgrid(
             hcol = h.integrate(col, vcol)
             coltitle = str(vcol)
             if isinstance(vcol, Interval) and vcol.label is None:
-                coltitle = "%s ∈ %s" % (h.axis(col).label, coltitle)
+                coltitle = f"{h.axis(col).label} ∈ {coltitle}"
         for irow in range(nrow):
             ax = axes[irow, icol]
             hplot = hcol
@@ -701,11 +699,11 @@ def plotgrid(
                 hplot = hcol.integrate(row, vrow)
                 rowtitle = str(vrow)
                 if isinstance(vrow, Interval) and vrow.label is None:
-                    rowtitle = "%s ∈ %s" % (h.axis(row).label, rowtitle)
+                    rowtitle = f"{h.axis(row).label} ∈ {rowtitle}"
 
             plot1d(hplot, ax=ax, overlay=overlay, **plot_opts)
             if row is not None and col is not None:
-                ax.set_title("%s, %s" % (rowtitle, coltitle))
+                ax.set_title(f"{rowtitle}, {coltitle}")
             elif row is not None:
                 ax.set_title(rowtitle)
             elif col is not None:
@@ -981,7 +979,7 @@ def bokeh_plot(histo, jup_url="http://127.0.0.1:8889"):
     for i, key in enumerate(list(configers.keys())):
         incl_lists[i // max(5, len(list(configers.keys())) / 3)].append(
             Div(
-                text="<b>{}:</b>".format(key),
+                text=f"<b>{key}:</b>",
                 style={"font-size": "70%", "color": "black"},
             )
         )

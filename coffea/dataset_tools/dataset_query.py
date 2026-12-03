@@ -49,7 +49,7 @@ def print_dataset_query(query, dataset_list, console, selected=[]):
     console.print(table)
 
 
-def get_indices_query(input_str: str, maxN: int) -> List[int]:
+def get_indices_query(input_str: str, maxN: int) -> list[int]:
     tokens = input_str.strip().split(" ")
     final_tokens = []
     for t in tokens:

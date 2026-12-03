@@ -4,7 +4,6 @@ import awkward
 import warnings
 from coffea.nanoevents.methods import base, vector, candidate
 
-
 behavior = {}
 behavior.update(base.behavior)
 # vector behavior is included in candidate behavior

@@ -24,7 +24,6 @@ from coffea.nanoevents.mapping import SimplePreloadedColumnSource  # noqa: F401
 import pickle  # noqa: F401
 import lz4.frame  # noqa: F401
 
-
 lz4_clevel = 1
 
 
@@ -77,7 +76,7 @@ def _get_ds_bistream(item):
     return out
 
 
-class SparkExecutor(object):
+class SparkExecutor:
     _template_name = "spark.py.tmpl"
 
     def __init__(self):

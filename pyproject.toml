@@ -14,9 +14,6 @@ authors = [
 maintainers = [
     {name = "Lindsey Gray (Fermilab)", email = "lagray@fnal.gov"}
 ]
-homepage = "https://github.com/CoffeaTeam/coffea"
-repository = "https://github.com/CoffeaTeam/coffea"
-documentation = "https://github.com/CoffeaTeam/coffea"
 keywords = ["HEP", "Physics", "Data Analysis", "Columnar Operations"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -59,11 +56,14 @@ dependencies = [
     "packaging",
     "pandas",
     "hist>=2",
-    "typing-extensions; python_version<'3.8'",
     "cachetools",
-    "dataclasses; python_version<'3.7'",
 ]
 requires-python = ">=3.9,<3.12"
+
+[project.urls]
+Homepage = "https://github.com/scikit-hep/coffea"
+Repository = "https://github.com/scikit-hep/coffea"
+Documentation = "https://coffea-hep.readthedocs.io"
 
 [project.optional-dependencies]
 spark = ["ipywidgets", "pyspark>=2.4.1,<3.0.0", "jinja2"]
@@ -97,8 +97,7 @@ dev = [
     "ipython",
 ]
 rucio = [
-    "rucio-clients>=32; python_version>'3.8'",
-    "rucio-clients<32; python_version<'3.9'",
+    "rucio-clients>=32",
     "pyyaml",
 ]
 
@@ -110,10 +109,10 @@ build.hooks.vcs.version-file = "coffea/_version.py"
 packages = ["coffea"]
 
 [tool.hatch.build.targets.sdist]
-include = [
+only-include = [
+    "coffea",
     "README.rst",
     "LICENSE",
-    "coffea/processor/templates/*.tmpl",
 ]
 
 [tool.pytest.ini_options]
@@ -121,6 +120,6 @@ addopts = "-rfesxX -v"
 testpaths = ["tests"]
 
 [tool.mypy]
-files = "src"
+files = "coffea"
 python_version = "3.9"
 ignore_missing_imports = true

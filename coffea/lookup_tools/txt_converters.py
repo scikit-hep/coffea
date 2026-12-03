@@ -70,7 +70,7 @@ def _parse_jme_formatted_file(
     offset = 1
     prefix = "" if parmsFromColumns else "binned_"
     for i in range(nBinnedVars):
-        columns.extend(["%s%s%s" % (prefix, layout[i + offset], mm) for mm in minMax])
+        columns.extend([f"{prefix}{layout[i + offset]}{mm}" for mm in minMax])
         dtypes.extend(["<f4", "<f4"])
     columns.append("NVars")
     dtypes.append("<i8")
@@ -78,9 +78,7 @@ def _parse_jme_formatted_file(
     prefix = "" if parmsFromColumns else "eval_"
     if not interpolatedFunc:
         for i in range(nEvalVars):
-            columns.extend(
-                ["%s%s%s" % (prefix, layout[i + offset], mm) for mm in minMax]
-            )
+            columns.extend([f"{prefix}{layout[i + offset]}{mm}" for mm in minMax])
             dtypes.extend(["<f4", "<f4"])
     for i in range(nParms):
         columns.append("p%i" % i)
@@ -317,7 +315,7 @@ def convert_l5flavor_jes_txt_file(juncFilePath):
                 continue
             elif line.startswith("["):
                 component_name = line.strip()[1:-1]  # remove leading and trailing []
-                cname = "{0}_{1}.txt".format(basename, component_name)
+                cname = f"{basename}_{component_name}.txt"
                 components.append((cname, []))
             elif components:
                 components[-1][1].append(line)
@@ -360,7 +358,7 @@ def convert_junc_txt_file(juncFilePath):
                 continue
             elif line.startswith("["):
                 component_name = line.strip()[1:-1]  # remove leading and trailing []
-                cname = "just/sum/dummy/dir/{0}_{1}.junc.txt".format(
+                cname = "just/sum/dummy/dir/{}_{}.junc.txt".format(
                     basename, component_name
                 )
                 components.append((cname, []))
@@ -469,7 +467,7 @@ def convert_effective_area_file(eaFilePath):
     dtypes = []
     offset = 1
     for i in range(nBinnedVars):
-        columns.extend(["%s%s" % (layout[i + offset], mm) for mm in minMax])
+        columns.extend([f"{layout[i + offset]}{mm}" for mm in minMax])
         dtypes.extend(["<f4", "<f4"])
     offset += nBinnedVars + 1
     for i in range(nEvalVars):

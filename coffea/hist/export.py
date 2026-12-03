@@ -9,7 +9,7 @@ class TH1(TH1Methods, list):
     pass
 
 
-class TAxis(object):
+class TAxis:
     def __init__(self, fNbins, fXmin, fXmax):
         self._fNbins = fNbins
         self._fXmin = fXmin

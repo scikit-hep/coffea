@@ -1,4 +1,3 @@
-from __future__ import print_function, division
 import concurrent.futures
 from functools import partial
 from itertools import repeat
@@ -29,18 +28,15 @@ from ..util import _hash, _exception_chain, rich_bar
 from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, field, asdict
 from typing import (
-    Iterable,
     Callable,
     Optional,
     List,
     Set,
-    Generator,
     Dict,
     Union,
     Tuple,
-    Awaitable,
 )
-
+from collections.abc import Iterable, Generator, Awaitable
 
 try:
     from typing import Literal
@@ -75,7 +71,7 @@ class UprootMissTreeError(uproot.exceptions.KeyInFileError):
     pass
 
 
-class FileMeta(object):
+class FileMeta:
     __slots__ = ["dataset", "filename", "treename", "metadata"]
 
     def __init__(self, dataset, filename, treename, metadata=None):
@@ -85,7 +81,7 @@ class FileMeta(object):
         self.metadata = metadata
 
     def __str__(self):
-        return "FileMeta(%s:%s:%s)" % (self.dataset, self.filename, self.treename)
+        return f"FileMeta({self.dataset}:{self.filename}:{self.treename})"
 
     def __hash__(self):
         return _hash((self.dataset, self.filename, self.treename))
@@ -195,7 +191,7 @@ class WorkItem:
     entrystart: int
     entrystop: int
     fileuuid: str
-    usermeta: Optional[Dict] = field(default=None, compare=False)
+    usermeta: Optional[dict] = field(default=None, compare=False)
 
     def __len__(self) -> int:
         return self.entrystop - self.entrystart
@@ -223,7 +219,7 @@ def _decompress(item):
         return item
 
 
-class _compression_wrapper(object):
+class _compression_wrapper:
     def __init__(self, level, function, name=None):
         self.level = level
         self.function = function
@@ -265,7 +261,7 @@ class _reduce:
 
 
 class _FuturesHolder:
-    def __init__(self, futures: Set[Awaitable], refresh=2):
+    def __init__(self, futures: set[Awaitable], refresh=2):
         self.futures = set(futures)
         self.merges = set()
         self.completed = set()
@@ -300,7 +296,7 @@ class _FuturesHolder:
         self.merges.add(merges)
         self.running = len(self.futures) + len(self.merges)
 
-    def fetch(self, N: int) -> List[Accumulatable]:
+    def fetch(self, N: int) -> list[Accumulatable]:
         _completed = [self.completed.pop() for _ in range(min(N, len(self.completed)))]
         if all(_good_future(future) for future in _completed):
             return [future.result() for future in _completed if _good_future(future)]
@@ -609,7 +605,7 @@ class TaskVineExecutor(ExecutorBase):
     retries: int = 2  # task executes at most 3 times
     # wq executor options:
     manager_name: Optional[str] = None
-    port: Optional[Union[int, Tuple[int, int]]] = None
+    port: Optional[Union[int, tuple[int, int]]] = None
     filepath: str = "."
     events_total: Optional[int] = None
     x509_proxy: Optional[str] = None
@@ -617,9 +613,9 @@ class TaskVineExecutor(ExecutorBase):
     print_stdout: bool = False
     status_display_interval: Optional[int] = 10
     password_file: Optional[str] = None
-    ssl: Union[bool, Tuple[str, str]] = False
+    ssl: Union[bool, tuple[str, str]] = False
     environment_file: Optional[str] = None
-    extra_input_files: List = field(default_factory=list)
+    extra_input_files: list = field(default_factory=list)
     resource_monitor: Optional[str] = "off"
     resources_mode: Optional[str] = "max-seen"
     split_on_exhaustion: Optional[bool] = True
@@ -634,7 +630,7 @@ class TaskVineExecutor(ExecutorBase):
     replicas: int = 3
     disable_worker_transfers: bool = False
     chunksize: int = 100000
-    dynamic_chunksize: Optional[Dict] = None
+    dynamic_chunksize: Optional[dict] = None
     custom_init: Optional[Callable] = None
 
     # deprecated
@@ -792,7 +788,7 @@ class WorkQueueExecutor(ExecutorBase):
     retries: int = 2  # task executes at most 3 times
     # wq executor options:
     manager_name: Optional[str] = None
-    port: Optional[Union[int, Tuple[int, int]]] = None
+    port: Optional[Union[int, tuple[int, int]]] = None
     filepath: str = "."
     events_total: Optional[int] = None
     x509_proxy: Optional[str] = None
@@ -804,9 +800,9 @@ class WorkQueueExecutor(ExecutorBase):
     transactions_log: Optional[str] = None
     tasks_accum_log: Optional[str] = None
     password_file: Optional[str] = None
-    ssl: Union[bool, Tuple[str, str]] = False
+    ssl: Union[bool, tuple[str, str]] = False
     environment_file: Optional[str] = None
-    extra_input_files: List = field(default_factory=list)
+    extra_input_files: list = field(default_factory=list)
     wrapper: Optional[str] = shutil.which("poncho_package_run")
     resource_monitor: Optional[str] = "off"
     resources_mode: Optional[str] = "max-seen"
@@ -818,7 +814,7 @@ class WorkQueueExecutor(ExecutorBase):
     gpus: Optional[int] = None
     treereduction: int = 20
     chunksize: int = 100000
-    dynamic_chunksize: Optional[Dict] = None
+    dynamic_chunksize: Optional[dict] = None
     custom_init: Optional[Callable] = None
 
     # deprecated
@@ -960,7 +956,7 @@ class FuturesExecutor(ExecutorBase):
         ]
     ] = None
     recoverable: bool = False
-    merging: Union[bool, Tuple[int, int, int]] = False
+    merging: Union[bool, tuple[int, int, int]] = False
     workers: int = 1
     tailtimeout: Optional[int] = None
 
@@ -996,7 +992,7 @@ class FuturesExecutor(ExecutorBase):
 
         def _processwith(pool, mergepool):
             FH = _FuturesHolder(
-                set(pool.submit(function, item) for item in items), refresh=2
+                {pool.submit(function, item) for item in items}, refresh=2
             )
 
             try:
@@ -1198,9 +1194,11 @@ class DaskExecutor(ExecutorBase):
                 return (
                     accumulate(
                         [
-                            work.result()
-                            if self.compression is None
-                            else _decompress(work.result())
+                            (
+                                work.result()
+                                if self.compression is None
+                                else _decompress(work.result())
+                            )
                         ],
                         accumulator,
                     ),
@@ -1268,9 +1266,9 @@ class ParslExecutor(ExecutorBase):
     tailtimeout: Optional[int] = None
     config: Optional["parsl.config.Config"] = None  # noqa
     recoverable: bool = False
-    merging: Optional[Union[bool, Tuple[int, int, int]]] = False
-    jobs_executors: Union[str, List] = "all"
-    merges_executors: Union[str, List] = "all"
+    merging: Optional[Union[bool, tuple[int, int, int]]] = False
+    jobs_executors: Union[str, list] = "all"
+    merges_executors: Union[str, list] = "all"
 
     def __post_init__(self):
         if not (
@@ -1321,11 +1319,9 @@ class ParslExecutor(ExecutorBase):
 
         # Check config/executors
         _exec_avail = [exe.label for exe in parsl.dfk().config.executors]
-        _execs_tried = (
-            [] if self.jobs_executors == "all" else [e for e in self.jobs_executors]
-        )
+        _execs_tried = [] if self.jobs_executors == "all" else [*self.jobs_executors]
         _execs_tried += (
-            [] if self.merges_executors == "all" else [e for e in self.merges_executors]
+            [] if self.merges_executors == "all" else [*self.merges_executors]
         )
         if not all([_e in _exec_avail for _e in _execs_tried]):
             raise RuntimeError(
@@ -1388,9 +1384,9 @@ class ParquetFileContext:
 
         if self.filehandle is None:
             self.filehandle = pq.ParquetFile(self.filename)
-            self.branchnames = set(
+            self.branchnames = {
                 item.path.split(".")[0] for item in self.filehandle.schema
-            )
+            }
 
     @property
     def num_entries(self):
@@ -1461,7 +1457,7 @@ class Runner:
     chunksize: int = 100000
     maxchunks: Optional[int] = None
     metadata_cache: Optional[MutableMapping] = None
-    dynamic_chunksize: Optional[Dict] = None
+    dynamic_chunksize: Optional[dict] = None
     skipbadfiles: bool = False
     xrootdtimeout: Optional[int] = 60
     align_clusters: bool = False
@@ -1473,7 +1469,7 @@ class Runner:
     ] = None  # fmt: skip
     processor_compression: int = 1
     use_skyhook: Optional[bool] = False
-    skyhook_options: Optional[Dict] = field(default_factory=dict)
+    skyhook_options: Optional[dict] = field(default_factory=dict)
     format: str = "root"
 
     @staticmethod
@@ -1598,7 +1594,7 @@ class Runner:
 
     @staticmethod
     def _normalize_fileset(
-        fileset: Dict,
+        fileset: dict,
         treename: str,
     ) -> Generator[FileMeta, None, None]:
         if isinstance(fileset, str):
@@ -1659,13 +1655,13 @@ class Runner:
             )
         return out
 
-    def _preprocess_fileset(self, fileset: Dict) -> None:
+    def _preprocess_fileset(self, fileset: dict) -> None:
         # this is a bit of an abuse of map-reduce but ok
-        to_get = set(
+        to_get = {
             filemeta
             for filemeta in fileset
             if not filemeta.populated(clusters=self.align_clusters)
-        )
+        }
         if len(to_get) > 0:
             out = set_accumulator()
             pre_arg_override = {
@@ -1701,7 +1697,7 @@ class Runner:
             else:
                 filemeta.maybe_populate(self.metadata_cache)
 
-    def _filter_badfiles(self, fileset: Dict) -> List:
+    def _filter_badfiles(self, fileset: dict) -> list:
         final_fileset = []
         for filemeta in fileset:
             if filemeta.populated(clusters=self.align_clusters):
@@ -1712,7 +1708,7 @@ class Runner:
                 )
         return final_fileset
 
-    def _chunk_generator(self, fileset: Dict, treename: str) -> Generator:
+    def _chunk_generator(self, fileset: dict, treename: str) -> Generator:
         config = None
         if self.use_skyhook:
             config = Runner.read_coffea_config()
@@ -1783,9 +1779,11 @@ class Runner:
                             0,
                             0,
                             "",
-                            fileset[dataset]["metadata"]
-                            if "metadata" in fileset[dataset]
-                            else None,
+                            (
+                                fileset[dataset]["metadata"]
+                                if "metadata" in fileset[dataset]
+                                else None
+                            ),
                         )
                     )
             yield from iter(chunks)
@@ -1801,7 +1799,7 @@ class Runner:
         savemetrics: bool,
         item: WorkItem,
         processor_instance: ProcessorABC,
-    ) -> Dict:
+    ) -> dict:
         if processor_instance == "heavy":
             item, processor_instance = item
         if not isinstance(processor_instance, ProcessorABC):
@@ -1812,9 +1810,9 @@ class Runner:
                 filecontext = uproot.open(
                     {item.filename: None},
                     timeout=xrootdtimeout,
-                    file_handler=uproot.MemmapSource
-                    if mmap
-                    else uproot.MultithreadedFileSource,
+                    file_handler=(
+                        uproot.MemmapSource if mmap else uproot.MultithreadedFileSource
+                    ),
                 )
             elif format == "parquet":
                 filecontext = ParquetFileContext(item.filename)
@@ -1829,9 +1827,9 @@ class Runner:
             "treename": item.treename,
             "entrystart": item.entrystart,
             "entrystop": item.entrystop,
-            "fileuuid": str(uuid.UUID(bytes=item.fileuuid))
-            if len(item.fileuuid) > 0
-            else "",
+            "fileuuid": (
+                str(uuid.UUID(bytes=item.fileuuid)) if len(item.fileuuid) > 0 else ""
+            ),
         }
         if item.usermeta is not None:
             metadata.update(item.usermeta)
@@ -1921,12 +1919,12 @@ class Runner:
                         metrics["columns"] = set(events.materialized)
                         metrics["entries"] = events.size
                     metrics["processtime"] = toc - tic
-                    return {"out": out, "metrics": metrics, "processed": set([item])}
-                return {"out": out, "processed": set([item])}
+                    return {"out": out, "metrics": metrics, "processed": {item}}
+                return {"out": out, "processed": {item}}
 
     def __call__(
         self,
-        fileset: Dict,
+        fileset: dict,
         treename: str,
         processor_instance: ProcessorABC,
     ) -> Accumulatable:
@@ -1954,7 +1952,7 @@ class Runner:
 
     def preprocess(
         self,
-        fileset: Dict,
+        fileset: dict,
         treename: str,
     ) -> Generator:
         """Run the processor_instance on a given fileset
@@ -1986,7 +1984,7 @@ class Runner:
 
     def run(
         self,
-        fileset: Union[Dict, str, List[WorkItem], Generator],
+        fileset: Union[dict, str, list[WorkItem], Generator],
         processor_instance: ProcessorABC,
         treename: str = None,
     ) -> Accumulatable:

@@ -37,7 +37,7 @@ class LazyDataFrame(MutableMapping):
             entrystop = tree.num_entries
         self._branchargs["entry_start"] = entrystart
         self._branchargs["entry_stop"] = entrystop
-        self._available = {k for k in self._tree.keys()}
+        self._available = {*self._tree.keys()}
         self._dict = {}
         self._materialized = set()
         if preload_items:
@@ -67,8 +67,7 @@ class LazyDataFrame(MutableMapping):
             raise AttributeError(key)
 
     def __iter__(self):
-        for item in self._available:
-            yield item
+        yield from self._available
 
     def __len__(self):
         return len(self._dict)

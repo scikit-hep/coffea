@@ -19,7 +19,7 @@ lookup_types = {
 }
 
 
-class evaluator(object):
+class evaluator:
     """
     The evaluator class serves as a single point of extry for
     looking up values of histograms and other functions read in

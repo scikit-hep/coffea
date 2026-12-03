@@ -27,7 +27,6 @@ from .accumulator import (
     accumulate,
 )
 
-
 # The Work Queue object is global b/c we want to
 # retain state between runs of the executor, such
 # as connections to workers, cached data, etc.
@@ -561,8 +560,7 @@ class CoffeaWQ(WorkQueue):
         if self.executor.x509_proxy:
             proxy_basename = basename(self.executor.x509_proxy)
 
-        contents = textwrap.dedent(
-            """\
+        contents = textwrap.dedent("""\
                         #!/usr/bin/env python3
                         import os
                         import sys
@@ -585,8 +583,7 @@ class CoffeaWQ(WorkQueue):
 
                         # Force an OS exit here to avoid a bug in xrootd finalization
                         os._exit(0)
-                        """
-        )
+                        """)
         with NamedTemporaryFile(
             prefix="fn_wrapper", dir=self.staging_dir, delete=False
         ) as f:
@@ -666,9 +663,9 @@ class CoffeaWQTask(Task):
 
         self.infile_fn = infile_fn
 
-        self.infile_args = join(queue.staging_dir, "args_{}.p".format(self.itemid))
-        self.outfile_output = join(queue.staging_dir, "out_{}.p".format(self.itemid))
-        self.outfile_stdout = join(queue.staging_dir, "stdout_{}.p".format(self.itemid))
+        self.infile_args = join(queue.staging_dir, f"args_{self.itemid}.p")
+        self.outfile_output = join(queue.staging_dir, f"out_{self.itemid}.p")
+        self.outfile_stdout = join(queue.staging_dir, f"stdout_{self.itemid}.p")
 
         with open(self.infile_args, "wb") as wf:
             cloudpickle.dump(item_args, wf)
@@ -716,7 +713,7 @@ class CoffeaWQTask(Task):
     def std_output(self):
         if not self._stdout:
             try:
-                with open(self.outfile_stdout, "r") as rf:
+                with open(self.outfile_stdout) as rf:
                     self._stdout = rf.read()
             except Exception:
                 self._stdout = None
@@ -774,7 +771,7 @@ class CoffeaWQTask(Task):
         self.output  # load results, if needed
 
         has_output = "" if self._has_result() else "out"
-        msg = "{} with{} result.".format(self.itemid, has_output)
+        msg = f"{self.itemid} with{has_output} result."
         return msg
 
     def successful(self):
@@ -870,7 +867,7 @@ class CoffeaWQTask(Task):
 class PreProcCoffeaWQTask(CoffeaWQTask):
     def __init__(self, queue, infile_fn, item, itemid=None):
         if not itemid:
-            itemid = "pre_{}".format(CoffeaWQTask.tasks_counter)
+            itemid = f"pre_{CoffeaWQTask.tasks_counter}"
 
         self.item = item
 
@@ -901,7 +898,7 @@ class PreProcCoffeaWQTask(CoffeaWQTask):
     def debug_info(self):
         i = self.item
         msg = super().debug_info()
-        return "{} {}".format((i.dataset, i.filename, i.treename), msg)
+        return f"{(i.dataset, i.filename, i.treename)} {msg}"
 
     def task_accum_log(self, log_filename, accum_parent, status):
         meta = list(self.output)[0].metadata
@@ -916,7 +913,7 @@ class ProcCoffeaWQTask(CoffeaWQTask):
         self.size = len(item)
 
         if not itemid:
-            itemid = "p_{}".format(CoffeaWQTask.tasks_counter)
+            itemid = f"p_{CoffeaWQTask.tasks_counter}"
 
         self.item = item
 
@@ -1028,7 +1025,7 @@ class AccumCoffeaWQTask(CoffeaWQTask):
         itemid=None,
     ):
         if not itemid:
-            itemid = "accum_{}".format(CoffeaWQTask.tasks_counter)
+            itemid = f"accum_{CoffeaWQTask.tasks_counter}"
 
         self.tasks_to_accumulate = tasks_to_accumulate
         self.size = sum(len(t) for t in self.tasks_to_accumulate)
@@ -1141,9 +1138,7 @@ def _get_x509_proxy(x509_proxy=None):
     if x509_proxy:
         return x509_proxy
 
-    x509_proxy = join(
-        os.environ.get("TMPDIR", "/tmp"), "x509up_u{}".format(os.getuid())
-    )
+    x509_proxy = join(os.environ.get("TMPDIR", "/tmp"), f"x509up_u{os.getuid()}")
     if os.path.exists(x509_proxy):
         return x509_proxy
 

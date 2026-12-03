@@ -7,7 +7,7 @@ from numba import types
 from numba.typed import Dict
 
 
-class LumiData(object):
+class LumiData:
     r"""Holds per-lumiSection integrated lumi values
 
     Parameters
@@ -79,7 +79,7 @@ class LumiData(object):
                 tot_lumi[0] += index.get(k, 0)
 
 
-class LumiMask(object):
+class LumiMask:
     """Holds a luminosity mask index, and provides vectorized lookup
 
     Parameters
@@ -145,7 +145,7 @@ class LumiMask(object):
                     mask_out[iev] = 1
 
 
-class LumiList(object):
+class LumiList:
     """Mergeable list of unique (run, lumiSection) values
 
     This list can be merged with another via ``+=``.

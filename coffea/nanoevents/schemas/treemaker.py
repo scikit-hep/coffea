@@ -42,7 +42,7 @@ class TreeMakerSchema(BaseSchema):
         # Turn any special classes into the appropriate awkward form
         # Turn any special classes into the appropriate awkward form
         composite_objects = list(
-            set(k.split("/")[0].rstrip("_") for k in branch_forms if "/" in k)
+            {k.split("/")[0].rstrip("_") for k in branch_forms if "/" in k}
         )
 
         composite_behavior = {  # Dictionary for overriding the default behavior
@@ -74,7 +74,7 @@ class TreeMakerSchema(BaseSchema):
                     composite_behavior.get(objname, "PtEtaPhiELorentzVector"),
                 )
                 branch_forms[objname] = form
-            elif set(x.split(".")[-1] for x in components) == {
+            elif {x.split(".")[-1] for x in components} == {
                 "fX",
                 "fY",
                 "fZ",
@@ -96,14 +96,12 @@ class TreeMakerSchema(BaseSchema):
 
         # Generating collection from branch name
         collections = [k for k in branch_forms if "_" in k and not k.startswith("n")]
-        collections = set(
-            [
-                "_".join(k.split("_")[:-1])
-                for k in collections
-                if k.split("_")[-1] != "AK8"
-                # Excluding per-event variables with AK8 variants like Mjj and MT
-            ]
-        )
+        collections = {
+            "_".join(k.split("_")[:-1])
+            for k in collections
+            if k.split("_")[-1] != "AK8"
+            # Excluding per-event variables with AK8 variants like Mjj and MT
+        }
 
         subcollections = []
 
@@ -114,7 +112,7 @@ class TreeMakerSchema(BaseSchema):
 
             # Special pattern parsing for <collection>_<subcollection>Counts branches
             countitems = [x for x in items if x.endswith("Counts")]
-            subcols = set(x[:-6] for x in countitems)  # List of subcollection names
+            subcols = {x[:-6] for x in countitems}  # List of subcollection names
             for subcol in subcols:
                 items = [
                     k for k in items if not k.startswith(subcol) or k.endswith("Counts")

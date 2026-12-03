@@ -26,7 +26,8 @@
 # OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 from abc import ABC, abstractmethod
-from typing import Any, Callable, AsyncGenerator, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
+from collections.abc import AsyncGenerator
 
 # from urllib.parse import urlparse, unquote
 # from urllib.request import url2pathname
@@ -44,7 +45,7 @@ class Executor(ABC):
         file_url: str,
         tree_name: Optional[str],
         data_type: str,
-        meta_data: Dict[str, str],
+        meta_data: dict[str, str],
         process_func: Callable,
     ):
         raise NotImplementedError
@@ -89,8 +90,8 @@ class Executor(ABC):
 
     async def launch_analysis_tasks_from_stream(
         self,
-        result_file_stream: AsyncGenerator[Tuple[str, str, StreamInfoUrl], None],
-        meta_data: Dict[str, str],
+        result_file_stream: AsyncGenerator[tuple[str, str, StreamInfoUrl], None],
+        meta_data: dict[str, str],
         process_func: Callable,
         schema,
     ) -> AsyncGenerator[Any, None]:

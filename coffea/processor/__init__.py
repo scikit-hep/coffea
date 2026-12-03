@@ -1,7 +1,5 @@
-"""A framework for analysis scale-out
+"""A framework for analysis scale-out"""
 
-
-"""
 from .processor import ProcessorABC
 from .dataframe import (
     LazyDataFrame,
@@ -32,7 +30,6 @@ from coffea.nanoevents.schemas import (
     NanoAODSchema,
     TreeMakerSchema,
 )
-
 
 # deprecated run_uproot_job & executor usage:
 from functools import partial

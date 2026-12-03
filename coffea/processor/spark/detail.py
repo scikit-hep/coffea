@@ -8,7 +8,7 @@ from pyarrow.util import guid
 try:
     from collections.abc import Sequence
 except ImportError:
-    from collections import Sequence
+    from collections.abc import Sequence
 
 from coffea.processor.executor import _futures_handler
 
@@ -115,12 +115,12 @@ def _spark_make_dfs(
     ana_cols = set(columns)
 
     with ThreadPoolExecutor(max_workers=thread_workers) as executor:
-        futures = set(
+        futures = {
             executor.submit(
                 _read_df, spark, ds, files, ana_cols, partitionsize, file_type, treeName
             )
             for ds, files in fileset.items()
-        )
+        }
 
         for df, ds, count in tqdm(
             _futures_handler(futures, timeout=None),

@@ -417,7 +417,7 @@ def _compute_type1_jes_deltas_with_factors(
     )
 
 
-class CorrectedMETFactory(object):
+class CorrectedMETFactory:
     def __init__(
         self,
         name_map,

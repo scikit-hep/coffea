@@ -13,7 +13,7 @@ class SimplePreloadedColumnSource(dict):
 
 class PreloadedOpener(UUIDOpener):
     def __init__(self, uuid_pfnmap):
-        super(PreloadedOpener, self).__init__(uuid_pfnmap)
+        super().__init__(uuid_pfnmap)
 
     def open_uuid(self, uuid):
         pcs = self._uuid_pfnmap[uuid]
@@ -28,7 +28,7 @@ class PreloadedSourceMapping(BaseSourceMapping):
     _debug = False
 
     def __init__(self, array_source, cache=None, access_log=None):
-        super(PreloadedSourceMapping, self).__init__(array_source, cache, access_log)
+        super().__init__(array_source, cache, access_log)
 
     @classmethod
     def _extract_base_form(cls, column_source):
