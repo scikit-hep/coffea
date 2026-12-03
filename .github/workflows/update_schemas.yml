@@ -34,7 +34,7 @@ jobs:
             curl -fsSL -o "$f" "https://raw.githubusercontent.com/key4hep/EDM4hep/${tag}/edm4hep.yaml"
             echo "added $f"
           done
-      - uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+      - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           branch: update-edm4hep-schemas
           commit-message: "feat: bundle new EDM4hep schema versions"
