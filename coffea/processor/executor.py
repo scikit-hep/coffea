@@ -41,7 +41,6 @@ from typing import (
     Awaitable,
 )
 
-
 try:
     from typing import Literal
 except ImportError:
@@ -1178,9 +1177,11 @@ class DaskExecutor(ExecutorBase):
                 return (
                     accumulate(
                         [
-                            work.result()
-                            if self.compression is None
-                            else _decompress(work.result())
+                            (
+                                work.result()
+                                if self.compression is None
+                                else _decompress(work.result())
+                            )
                         ],
                         accumulator,
                     ),
@@ -1755,9 +1756,11 @@ class Runner:
                             0,
                             0,
                             "",
-                            fileset[dataset]["metadata"]
-                            if "metadata" in fileset[dataset]
-                            else None,
+                            (
+                                fileset[dataset]["metadata"]
+                                if "metadata" in fileset[dataset]
+                                else None
+                            ),
                         )
                     )
             yield from iter(chunks)
@@ -1784,9 +1787,9 @@ class Runner:
                 filecontext = uproot.open(
                     {item.filename: None},
                     timeout=xrootdtimeout,
-                    file_handler=uproot.MemmapSource
-                    if mmap
-                    else uproot.MultithreadedFileSource,
+                    file_handler=(
+                        uproot.MemmapSource if mmap else uproot.MultithreadedFileSource
+                    ),
                 )
             elif format == "parquet":
                 filecontext = ParquetFileContext(item.filename)
@@ -1801,9 +1804,9 @@ class Runner:
             "treename": item.treename,
             "entrystart": item.entrystart,
             "entrystop": item.entrystop,
-            "fileuuid": str(uuid.UUID(bytes=item.fileuuid))
-            if len(item.fileuuid) > 0
-            else "",
+            "fileuuid": (
+                str(uuid.UUID(bytes=item.fileuuid)) if len(item.fileuuid) > 0 else ""
+            ),
         }
         if item.usermeta is not None:
             metadata.update(item.usermeta)

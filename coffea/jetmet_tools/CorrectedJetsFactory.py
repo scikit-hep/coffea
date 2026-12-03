@@ -4,7 +4,6 @@ import warnings
 from functools import partial
 import operator
 
-
 _stack_parts = ["jec", "junc", "jer", "jersf"]
 _MIN_JET_ENERGY = numpy.array(1e-2, dtype=numpy.float32)
 _ONE_F32 = numpy.array(1.0, dtype=numpy.float32)
@@ -236,10 +235,10 @@ class CorrectedJetsFactory(object):
             jersfargs = {
                 k: out_dict[jer_name_map[k]] for k in self.jec_stack.jersf.signature
             }
-            out_dict[
-                "jet_energy_resolution_scale_factor"
-            ] = self.jec_stack.jersf.getScaleFactor(
-                **jersfargs, form=_JERSF_FORM, lazy_cache=lazy_cache
+            out_dict["jet_energy_resolution_scale_factor"] = (
+                self.jec_stack.jersf.getScaleFactor(
+                    **jersfargs, form=_JERSF_FORM, lazy_cache=lazy_cache
+                )
             )
 
             seeds = numpy.array(out_dict[self.name_map["JetPt"] + "_orig"])[

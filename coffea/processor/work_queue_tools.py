@@ -27,7 +27,6 @@ from .accumulator import (
     accumulate,
 )
 
-
 # The Work Queue object is global b/c we want to
 # retain state between runs of the executor, such
 # as connections to workers, cached data, etc.
@@ -561,8 +560,7 @@ class CoffeaWQ(WorkQueue):
         if self.executor.x509_proxy:
             proxy_basename = basename(self.executor.x509_proxy)
 
-        contents = textwrap.dedent(
-            """\
+        contents = textwrap.dedent("""\
                         #!/usr/bin/env python3
                         import os
                         import sys
@@ -585,8 +583,7 @@ class CoffeaWQ(WorkQueue):
 
                         # Force an OS exit here to avoid a bug in xrootd finalization
                         os._exit(0)
-                        """
-        )
+                        """)
         with NamedTemporaryFile(
             prefix="fn_wrapper", dir=self.staging_dir, delete=False
         ) as f:

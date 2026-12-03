@@ -1,6 +1,5 @@
-"""Utility functions
+"""Utility functions"""
 
-"""
 from typing import List, Optional, Any
 import awkward
 import hashlib
@@ -157,9 +156,7 @@ def deprecate(exception, version, date=None):
             date = " (target date: " + date + ")"
         message = """In coffea version {0}{1}, this will be an error.
 (Set coffea.deprecations_as_errors = True to get a stack trace now.)
-{2}: {3}""".format(
-            version, date, type(exception).__name__, str(exception)
-        )
+{2}: {3}""".format(version, date, type(exception).__name__, str(exception))
         warnings.warn(message, FutureWarning)
 
 

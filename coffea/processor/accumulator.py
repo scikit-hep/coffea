@@ -17,8 +17,7 @@ T = TypeVar("T")
 
 @runtime_checkable
 class Addable(Protocol):
-    def __add__(self: T, other: T) -> T:
-        ...
+    def __add__(self: T, other: T) -> T: ...
 
 
 Accumulatable = Union[Addable, MutableSet, MutableMapping]

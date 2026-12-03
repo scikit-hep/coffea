@@ -24,7 +24,6 @@ from .accumulator import (
     accumulate,
 )
 
-
 # The TaskVine object is global b/c we want to
 # retain state between runs of the executor, such
 # as connections to workers, cached data, etc.

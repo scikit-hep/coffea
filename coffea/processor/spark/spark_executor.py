@@ -24,7 +24,6 @@ from coffea.nanoevents.mapping import SimplePreloadedColumnSource  # noqa: F401
 import pickle  # noqa: F401
 import lz4.frame  # noqa: F401
 
-
 lz4_clevel = 1
 
 

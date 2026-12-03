@@ -9,7 +9,6 @@ from parsl.executors import HighThroughputExecutor
 from ..executor import _futures_handler
 from .timeout import timeout
 
-
 _default_cfg = Config(
     executors=[
         HighThroughputExecutor(

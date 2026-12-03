@@ -164,7 +164,7 @@ tstart = time.time()
 workers = wq.Factory(
     # local runs:
     batch_type="local",
-    manager_host_port="localhost:{}".format(wq_port)
+    manager_host_port="localhost:{}".format(wq_port),
     # with a batch system, e.g., condor.
     # (If coffea not at the installation site, then a conda
     # environment_file should be defined in the work_queue_executor_args.)

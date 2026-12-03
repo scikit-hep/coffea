@@ -3,7 +3,6 @@ import os.path as osp
 import pytest
 from coffea import processor
 
-
 try:
     import ndcctools.taskvine as vine
 except ModuleNotFoundError:

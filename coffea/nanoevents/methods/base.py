@@ -1,4 +1,5 @@
 """Basic NanoEvents and NanoCollection mixins"""
+
 import awkward
 import numpy
 from abc import abstractmethod
@@ -11,7 +12,6 @@ from typing import (
     Tuple,
     Callable,
 )
-
 
 behavior = {}
 
