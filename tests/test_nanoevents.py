@@ -137,6 +137,35 @@ def test_read_from_uri(suffix):
     assert len(events) == 40 if suffix == "root" else 10
 
 
+@pytest.mark.parametrize("input_kind", ["str", "path", "parquetfile", "fileobj"])
+def test_from_parquet_input_types(input_kind):
+    """Every documented input type yields the same events as the str path."""
+    import pyarrow.parquet as pq
+
+    path_str = os.path.abspath("tests/samples/nano_dy.parquet")
+
+    def make_events(file):
+        return NanoEventsFactory.from_parquet(file, schemaclass=NanoAODSchema).events()
+
+    ref_pt = ak.to_list(make_events(path_str).Muon.pt)
+
+    if input_kind == "fileobj":
+        with open(path_str, "rb") as fh:
+            events = make_events(fh)
+            muon_pt = ak.to_list(events.Muon.pt)
+    else:
+        file = {
+            "str": path_str,
+            "path": Path(path_str),
+            "parquetfile": pq.ParquetFile(path_str),
+        }[input_kind]
+        events = make_events(file)
+        muon_pt = ak.to_list(events.Muon.pt)
+
+    assert len(events) == 40
+    assert muon_pt == ref_pt
+
+
 @pytest.mark.parametrize("suffix", suffixes)
 def test_read_nanodata(suffix):
     path = os.path.abspath(f"tests/samples/nano_dimuon.{suffix}")
