@@ -299,7 +299,7 @@ def plot1d(
             density=density,
             binwnorm=binwnorm,
             stack=stack,
-            **kwargs
+            **kwargs,
         )
 
         if stack and error_opts is not None:
@@ -321,7 +321,7 @@ def plot1d(
                 x=edges,
                 y1=numpy.r_[err[0, :], err[0, -1]],
                 y2=numpy.r_[err[1, :], err[1, -1]],
-                **opts
+                **opts,
             )
 
         if legend_opts is not None:
@@ -462,7 +462,7 @@ def plotratio(
                 edges,
                 numpy.r_[denom_unc[0], denom_unc[0, -1]],
                 numpy.r_[denom_unc[1], denom_unc[1, -1]],
-                **opts
+                **opts,
             )
         if guide_opts is not None:
             opts = {"linestyle": "--", "color": (0, 0, 0, 0.5), "linewidth": 1}
@@ -612,7 +612,7 @@ def plotgrid(
     overlay=None,
     row_overflow="none",
     col_overflow="none",
-    **plot_opts
+    **plot_opts,
 ):
     """Create a grid of plots, enumerating identifiers on up to 3 axes
 
@@ -972,7 +972,7 @@ def bokeh_plot(histo, jup_url="http://127.0.0.1:8889"):
             Div(
                 text="<b>Dense Cuts:</b>", style={"font-size": "100%", "color": "black"}
             ),
-            *[slider for name, slider in sliders.items()]
+            *[slider for name, slider in sliders.items()],
         ),
     )
 
