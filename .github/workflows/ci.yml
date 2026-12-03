@@ -64,25 +64,6 @@ jobs:
     - name: Upload codecov
       if: matrix.os == 'ubuntu-24.04' && matrix.python-version == 3.11
       uses: codecov/codecov-action@v5
-    - name: Install graphviz
-      if: matrix.os == 'ubuntu-24.04' && matrix.python-version == 3.11
-      uses: ts-graphviz/setup-graphviz@v2
-    - name: Install pandoc
-      if: matrix.os == 'ubuntu-24.04' && matrix.python-version == 3.11
-      uses: r-lib/actions/setup-pandoc@v2
-    - name: Build documentation
-      if: matrix.os == 'ubuntu-24.04' && matrix.python-version == 3.11
-      run: |
-        cd docs && make html
-        touch build/html/.nojekyll
-    - name: Deploy documentation
-      if: github.event_name == 'push' && matrix.os == 'ubuntu-24.04' && matrix.python-version == 3.11
-      uses: crazy-max/ghaction-github-pages@v4
-      with:
-        target_branch: gh-pages
-        build_dir: docs/build/html
-      env:
-        GH_PAT: ${{ secrets.GITHUB_OAUTH }}
 
   testwq:
     runs-on: ubuntu-24.04
