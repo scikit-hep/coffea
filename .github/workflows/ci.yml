@@ -24,7 +24,7 @@ concurrency:
 jobs:
   pre-commit:
     name: pre-commit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-python@v5
@@ -39,7 +39,7 @@ jobs:
     needs: pre-commit
     strategy:
       matrix:
-        os: [ubuntu-latest, macOS-latest, windows-latest]
+        os: [ubuntu-24.04, macOS-latest, windows-latest]
         java-version: [17]
         java-distribution: ["corretto"]
         python-version: ["3.9", "3.11"]
@@ -68,7 +68,7 @@ jobs:
       run: python -m pip install --upgrade uv
 
     - name: Install dependencies (Linux)
-      if: matrix.os == 'ubuntu-latest'
+      if: matrix.os == 'ubuntu-24.04'
       run: |
         uv pip install --system --upgrade pip setuptools wheel
         # mltool installs
@@ -106,7 +106,7 @@ jobs:
         java -version
 
     - name: Start triton server with example model
-      if: matrix.os == 'ubuntu-latest'
+      if: matrix.os == 'ubuntu-24.04'
       run: |
         docker run -d --rm -p 8000:8000 -p 8001:8001 -p 8002:8002 -v ${{ github.workspace }}/tests/samples/triton_models_test:/models nvcr.io/nvidia/tritonserver:23.04-pyt-python-py3 tritonserver --model-repository=/models
 
@@ -114,21 +114,21 @@ jobs:
       run: |
         python -m pytest --cov-report=xml --cov=coffea --deselect=test_taskvine
     - name: Upload codecov
-      if: matrix.os == 'ubuntu-latest' && matrix.python-version == 3.11
+      if: matrix.os == 'ubuntu-24.04' && matrix.python-version == 3.11
       uses: codecov/codecov-action@v5
     - name: Install graphviz
-      if: matrix.os == 'ubuntu-latest' && matrix.python-version == 3.11
+      if: matrix.os == 'ubuntu-24.04' && matrix.python-version == 3.11
       uses: ts-graphviz/setup-graphviz@v2
     - name: Install pandoc
-      if: matrix.os == 'ubuntu-latest' && matrix.python-version == 3.11
+      if: matrix.os == 'ubuntu-24.04' && matrix.python-version == 3.11
       uses: r-lib/actions/setup-pandoc@v2
     - name: Build documentation
-      if: matrix.os == 'ubuntu-latest' && matrix.python-version == 3.11
+      if: matrix.os == 'ubuntu-24.04' && matrix.python-version == 3.11
       run: |
         cd docs && make html
         touch build/html/.nojekyll
     - name: Deploy documentation
-      if: github.event_name == 'push' && matrix.os == 'ubuntu-latest' && matrix.python-version == 3.11
+      if: github.event_name == 'push' && matrix.os == 'ubuntu-24.04' && matrix.python-version == 3.11
       uses: crazy-max/ghaction-github-pages@v4
       with:
         target_branch: gh-pages
@@ -137,7 +137,7 @@ jobs:
         GH_PAT: ${{ secrets.GITHUB_OAUTH }}
 
   testwq:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: pre-commit
     strategy:
       matrix:
@@ -162,7 +162,7 @@ jobs:
         python wq.py coffea-env.tar.gz
 
   testtaskvine:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: pre-commit
     strategy:
@@ -187,7 +187,7 @@ jobs:
 
 
 #  testskyhookjob:
-#    runs-on: ubuntu-latest
+#    runs-on: ubuntu-24.04
 #    needs: pre-commit
 #    name: test coffea-skyhook-job
 #
@@ -209,7 +209,7 @@ jobs:
 
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [test, testwq]
     permissions:
       id-token: write
@@ -243,6 +243,6 @@ jobs:
 
   pass:
     needs: [test, testwq]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - run: echo "All jobs passed"
