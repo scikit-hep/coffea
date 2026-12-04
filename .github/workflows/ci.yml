@@ -137,6 +137,7 @@ jobs:
 #        ./docker/skyhook/script.sh
 
   pass:
+    name: Pass
     if: always()
     needs: [test, testwq, testtaskvine]
     runs-on: ubuntu-24.04
