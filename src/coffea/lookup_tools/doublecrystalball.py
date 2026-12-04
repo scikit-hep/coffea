@@ -65,11 +65,7 @@ class doublecrystalball_gen(rv_continuous):
             return np.exp(-0.5 * x * x)
 
         def tail(x, beta, m):
-            return (
-                (m / beta) ** m
-                * np.exp(-0.5 * beta * beta)
-                * (m / beta - beta - x) ** (-m)
-            )
+            return np.exp(-0.5 * beta * beta - m * np.log1p(-beta * (x + beta) / m))
 
         def lhs(x, betaL, betaH, mL, mH):
             return tail(x, betaL, mL)
@@ -97,11 +93,7 @@ class doublecrystalball_gen(rv_continuous):
             return -0.5 * x * x
 
         def tail(x, beta, m):
-            return (
-                m * np.log(m / beta)
-                - 0.5 * beta * beta
-                - m * np.log(m / beta - beta - x)
-            )
+            return -0.5 * beta * beta - m * np.log1p(-beta * (x + beta) / m)
 
         def lhs(x, betaL, betaH, mL, mH):
             return tail(x, betaL, mL)
@@ -134,12 +126,7 @@ class doublecrystalball_gen(rv_continuous):
             return _norm_pdf_C * (_norm_cdf(betaH) - _norm_cdf(-betaL))
 
         def tail(x, beta, m):
-            return (
-                (m / beta) ** m
-                * np.exp(-0.5 * beta * beta)
-                * (m / beta - beta - x) ** (1 - m)
-                / (m - 1)
-            )
+            return inttail(beta, m) * np.exp((1 - m) * np.log1p(-beta * (x + beta) / m))
 
         def hightail(x, betaL, betaH, mL, mH):
             return (
@@ -182,25 +169,14 @@ class doublecrystalball_gen(rv_continuous):
             CH = inttail(betaH, mH)
             C = CL + CH
             N = 1 / (C + intcore(betaL, betaH))
-            eb2H = np.exp(-0.5 * betaH * betaH)
-            return -(
-                mH / betaH
-                - betaH
-                - ((mH - 1) * (mH / betaH) ** (-mH) / eb2H * (1 - p) / N)
-                ** (1 / (1 - mH))
-            )
+            return betaH + mH / betaH * np.expm1(np.log((1 - p) / (N * CH)) / (1 - mH))
 
         def lowtail(p, betaL, betaH, mL, mH):
             CL = inttail(betaL, mL)
             CH = inttail(betaH, mH)
             C = CL + CH
             N = 1 / (C + intcore(betaL, betaH))
-            eb2L = np.exp(-0.5 * betaL * betaL)
-            return (
-                mL / betaL
-                - betaL
-                - ((mL - 1) * (mL / betaL) ** (-mL) / eb2L * p / N) ** (1 / (1 - mL))
-            )
+            return -betaL - mL / betaL * np.expm1(np.log(p / (N * CL)) / (1 - mL))
 
         def core(p, betaL, betaH, mL, mH):
             CL = inttail(betaL, mL)
