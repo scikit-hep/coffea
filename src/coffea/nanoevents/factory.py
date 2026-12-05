@@ -161,6 +161,7 @@ class _map_schema_uproot(_map_schema_base):
         from coffea.nanoevents.mapping.uproot import _lazify_form
 
         branch_forms = {}
+        branch_typenames = {}
         record_fields = set()
         for ifield, field in enumerate(form.fields):
             iform = form.contents[ifield].to_dict()
@@ -171,11 +172,13 @@ class _map_schema_uproot(_map_schema_base):
             )
             if is_record:
                 record_fields.add(field)
+            typestr = iform["parameters"].get("typename")
+            branch_typenames[field] = "unknown" if typestr is None else typestr
             branch_forms[field] = _lazify_form(
                 iform,
                 f"{field},!load",
                 docstr=iform["parameters"].get("__doc__"),
-                typestr=iform["parameters"].get("typename"),
+                typestr=typestr,
                 path=field if is_record else None,
             )
         self._record_fields = frozenset(record_fields)
@@ -189,9 +192,8 @@ class _map_schema_uproot(_map_schema_base):
             },
             "form_key": None,
         }
-        typenames = form.parameters.get("typenames")
-        if typenames is not None:
-            lform["typenames"] = typenames
+        # _lazify_form takes typename off the outer node, where schemas without typenames look
+        lform["typenames"] = form.parameters.get("typenames") or branch_typenames
         lform.update(self.base_form_extras)
 
         return (
