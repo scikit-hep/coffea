@@ -268,9 +268,9 @@ def test_nanoaod_crossref_declared_target():
             assert target is not None, f"declare a target for {cname}.{pname}"
             for body in bodies:
                 for owner in literal.findall(body):
-                    assert owner == target, (
-                        f"{cname}.{pname} resolves against {owner}, expected {target}"
-                    )
+                    assert (
+                        owner == target
+                    ), f"{cname}.{pname} resolves against {owner}, expected {target}"
 
     assert discovered == set(nanoaod_crossref_targets) | nanoaod_crossref_dynamic
 
@@ -593,9 +593,9 @@ def test_parquet_entry_range_matches_full_slice(
     for field in ("Muon", "Jet", "Electron"):
         sub_pt = ak.to_list(getattr(sub, field).pt)
         full_pt = ak.to_list(getattr(full, field).pt[entry_start:entry_stop])
-        assert sub_pt == full_pt, (
-            f"{field}.pt mismatch for [{entry_start}:{entry_stop}]"
-        )
+        assert (
+            sub_pt == full_pt
+        ), f"{field}.pt mismatch for [{entry_start}:{entry_stop}]"
 
     assert ak.to_list(sub.MET.pt) == ak.to_list(full.MET.pt[entry_start:entry_stop])
 
@@ -868,9 +868,9 @@ def test_schema_behavior_survives_pickling(schemaclass):
     for key, value in behavior.items():
         if isinstance(value, type):
             module = sys.modules[value.__module__]
-            assert getattr(module, value.__qualname__, None) is value, (
-                f"behavior[{key!r}] is not {value.__module__}.{value.__qualname__}"
-            )
+            assert (
+                getattr(module, value.__qualname__, None) is value
+            ), f"behavior[{key!r}] is not {value.__module__}.{value.__qualname__}"
 
 
 @pytest.mark.parametrize("mode", ["eager", "virtual", "dask"])
@@ -919,3 +919,41 @@ def test_column_trimmed_root_nanoevents(tmp_path, mode):
     if mode == "dask":
         matched = matched.compute()
     assert ak.to_list(matched) == ak.to_list(events.Jet.matched_electrons)
+
+
+def test_parquet_entry_range_reads_only_needed_row_groups(
+    tests_directory, tmp_path, monkeypatch
+):
+    src = f"{tests_directory}/samples/nano_dy.extensionarray.parquet"
+    dst = str(tmp_path / "ext_multi.parquet")
+    full_table = pq.ParquetFile(src).read()
+    with pq.ParquetWriter(dst, full_table.schema) as writer:
+        writer.write_table(full_table.slice(0, 15))
+        writer.write_table(full_table.slice(15, 15))
+        writer.write_table(full_table.slice(30, 10))
+
+    rg_calls = []
+    orig_read_rg = pq.ParquetFile.read_row_groups
+
+    def spy_read_rg(self, row_groups, columns=None, use_threads=True, **kwargs):
+        rg_calls.append(tuple(row_groups))
+        return orig_read_rg(
+            self, row_groups, columns=columns, use_threads=use_threads, **kwargs
+        )
+
+    monkeypatch.setattr(pq.ParquetFile, "read_row_groups", spy_read_rg)
+
+    full = NanoEventsFactory.from_parquet(
+        dst, schemaclass=NanoAODSchema, mode="eager"
+    ).events()
+    rg_calls.clear()
+
+    sub = NanoEventsFactory.from_parquet(
+        dst,
+        schemaclass=NanoAODSchema,
+        mode="virtual",
+        entry_start=15,
+        entry_stop=30,
+    ).events()
+    assert ak.to_list(sub.Muon.pt) == ak.to_list(full.Muon.pt[15:30])
+    assert rg_calls == [(1,), (1,)]
