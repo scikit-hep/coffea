@@ -8,7 +8,8 @@ When executing
 import coffea
 ```
 
-a subset of the full coffea package is imported into the python environment.
+a subset of the full coffea package becomes available in the `coffea` namespace.
+Each of these packages is imported on first access, e.g. `coffea.processor`.
 Some packages must be imported explicitly, so as to avoid importing unnecessary
 and/or heavy dependencies.  Below lists the packages available in the `coffea` namespace.
 Under that, we list documentation for some of the coffea packages that need to be
