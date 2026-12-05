@@ -3,6 +3,7 @@ import hashlib
 import json
 import math
 import pickle
+import threading
 import time
 import traceback
 import uuid
@@ -1126,6 +1127,39 @@ class ParquetFileContext:
         return name in self.branchnames
 
 
+# The last ROOT file opened by each thread, kept open for the next chunk of the same file so that
+# its TTree metadata is read and interpreted once rather than for every chunk
+_open_root_file_cache = threading.local()
+
+
+def _close_cached_root_file() -> None:
+    entry = getattr(_open_root_file_cache, "entry", None)
+    _open_root_file_cache.entry = None
+    if entry is not None:
+        entry[1].close()
+
+
+def _open_root_file(filename, fileuuid, timeout, uproot_options):
+    key = (filename, fileuuid, timeout, repr(sorted(uproot_options.items())))
+    entry = getattr(_open_root_file_cache, "entry", None)
+    if entry is not None and entry[0] == key:
+        return entry[1]
+    _close_cached_root_file()
+    file = uproot.open({filename: None}, timeout=timeout, **uproot_options)
+    _open_root_file_cache.entry = (key, file)
+    return file
+
+
+@contextmanager
+def _reused_root_file(file):
+    """Use a cached open file without closing it; forget it if processing fails."""
+    try:
+        yield file
+    except BaseException:
+        _close_cached_root_file()
+        raise
+
+
 @dataclass
 class Runner:
     """A convenience wrapper to submit jobs for a file set
@@ -1667,10 +1701,10 @@ class Runner:
 
         try:
             if format == "root":
-                filecontext = uproot.open(
-                    {item.filename: None},
-                    timeout=xrootdtimeout,
-                    **uproot_options,
+                filecontext = _reused_root_file(
+                    _open_root_file(
+                        item.filename, item.fileuuid, xrootdtimeout, uproot_options
+                    )
                 )
             elif format == "parquet":
                 filecontext = ParquetFileContext(item.filename)
@@ -2085,14 +2119,18 @@ class Runner:
         trace: Callable | None = None,
     ) -> Accumulatable:
         with self._auto_dask_client():
-            out = self._run_impl(
-                fileset,
-                processor_instance,
-                treename=treename,
-                uproot_options=uproot_options,
-                iteritems_options=iteritems_options,
-                trace=trace,
-            )
+            try:
+                out = self._run_impl(
+                    fileset,
+                    processor_instance,
+                    treename=treename,
+                    uproot_options=uproot_options,
+                    iteritems_options=iteritems_options,
+                    trace=trace,
+                )
+            finally:
+                # executors that process chunks in this thread leave the last file open
+                _close_cached_root_file()
         if self.use_dataframes:
             return out
         exception = out.get("exception", 0)

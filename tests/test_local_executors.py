@@ -3,6 +3,7 @@ import time
 
 import pyarrow
 import pytest
+import uproot
 from cachetools import LRUCache
 
 from coffea import processor
@@ -324,6 +325,40 @@ def test_user_metadata_not_stale_from_metadata_cache():
             }
         }
         assert run(fileset, _xs) == {"xs": {xs}}
+
+
+@pytest.mark.parametrize("mode", ["eager", "virtual"])
+def test_root_file_reused_across_chunks(monkeypatch, mode):
+    fileset = {
+        "ZJets": {
+            "treename": "Events",
+            "files": [osp.abspath("tests/samples/nano_dy.root")],
+        }
+    }
+    whole = processor.Runner(
+        executor=processor.IterativeExecutor(), schema=schemas.NanoAODSchema
+    )(fileset, processor_instance=NanoEventsProcessor(mode=mode))
+
+    run = processor.Runner(
+        executor=processor.IterativeExecutor(),
+        schema=schemas.NanoAODSchema,
+        chunksize=7,
+    )
+    chunks = list(run.preprocess(fileset))
+    assert len(chunks) > 1
+
+    opened = []
+    init = uproot.reading.ReadOnlyFile.__init__
+
+    def counted(self, *args, **kwargs):
+        opened.append(args[0])
+        init(self, *args, **kwargs)
+
+    monkeypatch.setattr(uproot.reading.ReadOnlyFile, "__init__", counted)
+    out = run(chunks, processor_instance=NanoEventsProcessor(mode=mode))
+
+    assert len(opened) == 1
+    assert out["cutflow"] == whole["cutflow"]
 
 
 @pytest.mark.parametrize(
