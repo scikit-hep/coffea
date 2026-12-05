@@ -15,12 +15,6 @@ from coffea.util import (
     maybe_map_partitions,
 )
 
-_numba_bool = None
-if hasattr(types, "bool"):
-    _numba_bool = types.bool
-else:
-    _numba_bool = types.bool_
-
 
 def _make_lumi_mask_dict():
     return Dict.empty(key_type=types.uint32, value_type=types.uint32[:])
@@ -31,11 +25,6 @@ def _make_lumi_data_dict():
         key_type=types.Tuple([types.uint32, types.uint32]),
         value_type=types.float64,
     )
-
-
-_lumi_mask_dict_type = numba.typeof(_make_lumi_mask_dict())
-
-_lumi_data_dict_type = numba.typeof(_make_lumi_data_dict())
 
 
 def wrap_get_lumi(runlumis, lumi_index_astuple):
@@ -164,14 +153,10 @@ class LumiData:
             else tot_lumi[0]
         )
 
+    # The kernels have no explicit signatures so that numba compiles them on their first
+    # call rather than when this module is imported
     @staticmethod
-    @numba.njit(
-        types.void(
-            types.uint32[:], types.uint32[:], types.float64[:], _lumi_data_dict_type
-        ),
-        parallel=False,
-        fastmath=False,
-    )
+    @numba.njit(parallel=False, fastmath=False)
     def _build_lumi_table_kernel(runs, lumis, lumidata, index):
         for i in range(len(runs)):
             run = runs[i]
@@ -179,13 +164,7 @@ class LumiData:
             index[(run, lumi)] = lumidata[i]
 
     @staticmethod
-    @numba.njit(
-        types.void(
-            types.uint32[:], types.uint32[:], _lumi_data_dict_type, types.float64[:]
-        ),
-        parallel=False,
-        fastmath=False,
-    )
+    @numba.njit(parallel=False, fastmath=False)
     def _get_lumi_kernel(runs, lumis, index, tot_lumi):
         ks_done = set()
         for iev in range(len(runs)):
@@ -267,13 +246,7 @@ class LumiMask:
 
     # This could be run in parallel, but windows does not support it
     @staticmethod
-    @numba.njit(
-        types.void(
-            _lumi_mask_dict_type, types.uint32[:], types.uint32[:], _numba_bool[:]
-        ),
-        parallel=False,
-        fastmath=True,
-    )
+    @numba.njit(parallel=False, fastmath=True)
     def _apply_run_lumi_mask_kernel(masks, runs, lumis, mask_out):
         for iev in numba.prange(len(runs)):
             run = numpy.uint32(runs[iev])
