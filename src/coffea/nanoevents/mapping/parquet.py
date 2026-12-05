@@ -14,11 +14,42 @@ from coffea.nanoevents.util import quote, tuple_to_key
 _PARQUET_COLUMN_CACHE_SIZE = 16
 
 
+def _row_groups_for_range(file, entry_start, entry_stop):
+    """Return overlapping row-group indices and the global offset of the first row read."""
+    if entry_start is None or entry_stop is None:
+        return None, 0
+    meta = file.metadata
+    num_row_groups = meta.num_row_groups
+    row_groups = []
+    first_offset = None
+    offset = 0
+    if entry_start < entry_stop:
+        for i in range(num_row_groups):
+            rg_end = offset + meta.row_group(i).num_rows
+            if rg_end > entry_start and offset < entry_stop:
+                if first_offset is None:
+                    first_offset = offset
+                row_groups.append(i)
+            offset = rg_end
+    if len(row_groups) == num_row_groups:
+        return None, 0
+    if first_offset is None:
+        return [], entry_start
+    return row_groups, first_offset
+
+
 # IMPORTANT -> For now the uuid is just the uuid of the pfn.
 #              Later we should use the ParquetFile common_metadata to populate.
 class TrivialParquetOpener(UUIDOpener):
     class UprootLikeShim:
-        def __init__(self, file, dataset=None, openfile: OpenFile = None):
+        def __init__(
+            self,
+            file,
+            dataset=None,
+            openfile: OpenFile = None,
+            entry_start=None,
+            entry_stop=None,
+        ):
             """
             Shim to allow uproot to read parquet files via pyArrow
             :param file: Open ParquetReader handle
@@ -26,11 +57,16 @@ class TrivialParquetOpener(UUIDOpener):
             :param openfile: If the source for the Parquet used fsspec then we may need to
                              explicitly close the OpenFile instance to clean up any
                              materialized copies.
+            :param entry_start: Optional first global entry index to read
+            :param entry_stop: Optional exclusive upper entry index to read
             """
             self.file = file
             self.dataset = dataset
             self.openfile = openfile
             self._column_cache = LRUCache(_PARQUET_COLUMN_CACHE_SIZE)
+            self._row_groups, self.entry_offset = _row_groups_for_range(
+                file, entry_start, entry_stop
+            )
 
         def __del__(self):
             """
@@ -49,6 +85,10 @@ class TrivialParquetOpener(UUIDOpener):
             # make sure uproot is single-core since our calling context might not be
             if self.dataset is not None:
                 table = self.dataset.to_table(use_threads=False, columns=[column_name])
+            elif self._row_groups is not None:
+                table = self.file.read_row_groups(
+                    self._row_groups, columns=[column_name], use_threads=False
+                )
             else:
                 table = self.file.read([column_name], use_threads=False)
             self._column_cache[column_name] = table
@@ -118,7 +158,12 @@ class ParquetSourceMapping(BaseSourceMapping):
         def array(self, entry_start, entry_stop):
             import pyarrow as pa
 
-            aspa = self.source.read(self.column)[entry_start:entry_stop][0].chunk(0)
+            entry_offset = getattr(self.source, "entry_offset", 0)
+            local_start = max(0, entry_start - entry_offset)
+            local_stop = max(local_start, entry_stop - entry_offset)
+            aspa = self.source.read(self.column)[local_start:local_stop][
+                0
+            ].combine_chunks()
             if isinstance(aspa, awkward._connect.pyarrow.AwkwardArrowArray):
                 aspa = aspa.storage
 

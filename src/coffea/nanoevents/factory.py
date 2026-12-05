@@ -782,7 +782,13 @@ class NanoEventsFactory:
             buffer_cache=buffer_cache,
         )
 
-        shim = TrivialParquetOpener.UprootLikeShim(table_file, None, openfile=fs_file)
+        shim = TrivialParquetOpener.UprootLikeShim(
+            table_file,
+            None,
+            openfile=fs_file,
+            entry_start=entry_start,
+            entry_stop=entry_stop,
+        )
 
         mapping.preload_column_source(partition_key[0], partition_key[1], shim)
 
