@@ -919,3 +919,139 @@ def test_column_trimmed_root_nanoevents(tmp_path, mode):
     if mode == "dask":
         matched = matched.compute()
     assert ak.to_list(matched) == ak.to_list(events.Jet.matched_electrons)
+
+
+@pytest.mark.parametrize("mode", ["eager", "virtual"])
+@pytest.mark.parametrize(
+    "entry_start, entry_stop, expected_rg_calls, expected_full_calls",
+    [
+        (10, 20, (1,), 0),
+        (12, 27, (1, 2), 0),
+        (5, 5, (), 0),
+        (0, 30, None, 2),
+    ],
+)
+def test_parquet_entry_range_reads_only_needed_row_groups(
+    tmp_path,
+    monkeypatch,
+    mode,
+    entry_start,
+    entry_stop,
+    expected_rg_calls,
+    expected_full_calls,
+):
+    n = 30
+    jagged = [[float(i)] * (i % 3) for i in range(n)]
+    full_table = pa.table(
+        {
+            "jag": pa.array(jagged, type=pa.list_(pa.float32())),
+            "flat": pa.array(np.arange(n, dtype=np.float32)),
+        }
+    )
+    path = str(tmp_path / "three_rgs.parquet")
+    with pq.ParquetWriter(path, full_table.schema) as writer:
+        writer.write_table(full_table.slice(0, 10))
+        writer.write_table(full_table.slice(10, 10))
+        writer.write_table(full_table.slice(20, 10))
+
+    rg_calls = []
+    full_calls = []
+    orig_read = pq.ParquetFile.read
+    orig_read_rg = pq.ParquetFile.read_row_groups
+
+    def spy_read(self, columns=None, use_threads=True, **kwargs):
+        full_calls.append(tuple(columns or ()))
+        return orig_read(self, columns=columns, use_threads=use_threads, **kwargs)
+
+    def spy_read_rg(self, row_groups, columns=None, use_threads=True, **kwargs):
+        rg_calls.append((tuple(row_groups), tuple(columns or ())))
+        return orig_read_rg(
+            self, row_groups, columns=columns, use_threads=use_threads, **kwargs
+        )
+
+    monkeypatch.setattr(pq.ParquetFile, "read", spy_read)
+    monkeypatch.setattr(pq.ParquetFile, "read_row_groups", spy_read_rg)
+
+    full = NanoEventsFactory.from_parquet(
+        path, schemaclass=BaseSchema, mode="eager"
+    ).events()
+    full_calls.clear()
+    rg_calls.clear()
+
+    sub = NanoEventsFactory.from_parquet(
+        path,
+        schemaclass=BaseSchema,
+        mode=mode,
+        entry_start=entry_start,
+        entry_stop=entry_stop,
+    ).events()
+
+    assert ak.to_list(sub.jag) == ak.to_list(full.jag[entry_start:entry_stop])
+    assert ak.to_list(sub.flat) == ak.to_list(full.flat[entry_start:entry_stop])
+    assert len(full_calls) == expected_full_calls
+    if expected_rg_calls is None:
+        assert rg_calls == []
+    else:
+        assert len(rg_calls) == 2
+        assert all(rgs == expected_rg_calls for rgs, _ in rg_calls)
+
+
+def test_parquet_mapping_combines_multiple_arrow_chunks():
+    """ParquetSourceMapping merges multi-chunk Arrow ChunkedArrays before converting."""
+    chunked_table = pa.table(
+        {
+            "flat": pa.chunked_array(
+                [
+                    pa.array([1.0, 2.0], type=pa.float32()),
+                    pa.array([3.0, 4.0], type=pa.float32()),
+                ]
+            )
+        }
+    )
+
+    class MultiChunkSource:
+        def read(self, column_name):
+            return chunked_table
+
+    shim = ParquetSourceMapping.UprootLikeShim(MultiChunkSource(), "flat")
+    arr = shim.array(1, 3)
+    assert ak.to_list(arr) == [2.0, 3.0]
+
+
+def test_parquet_extensionarray_multi_row_group_partial_read(
+    tests_directory, tmp_path, monkeypatch
+):
+    src = f"{tests_directory}/samples/nano_dy.extensionarray.parquet"
+    dst = str(tmp_path / "ext_multi.parquet")
+    full_table = pq.ParquetFile(src).read()
+    with pq.ParquetWriter(dst, full_table.schema) as writer:
+        writer.write_table(full_table.slice(0, 15))
+        writer.write_table(full_table.slice(15, 15))
+        writer.write_table(full_table.slice(30, 10))
+
+    rg_calls = []
+    orig_read_rg = pq.ParquetFile.read_row_groups
+
+    def spy_read_rg(self, row_groups, columns=None, use_threads=True, **kwargs):
+        rg_calls.append((tuple(row_groups), tuple(columns or ())))
+        return orig_read_rg(
+            self, row_groups, columns=columns, use_threads=use_threads, **kwargs
+        )
+
+    monkeypatch.setattr(pq.ParquetFile, "read_row_groups", spy_read_rg)
+
+    full = NanoEventsFactory.from_parquet(
+        dst, schemaclass=NanoAODSchema, mode="eager"
+    ).events()
+    rg_calls.clear()
+
+    sub = NanoEventsFactory.from_parquet(
+        dst,
+        schemaclass=NanoAODSchema,
+        mode="virtual",
+        entry_start=15,
+        entry_stop=30,
+    ).events()
+    assert ak.to_list(sub.Muon.pt) == ak.to_list(full.Muon.pt[15:30])
+    assert set(rg_calls) == {((1,), ("nMuon",)), ((1,), ("Muon_pt",))}
+    assert len(rg_calls) == 2

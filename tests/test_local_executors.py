@@ -800,3 +800,263 @@ def test_auto_dask_client_left_alone_for_dataframes(fake_dask_clients):
         assert client is None
     assert fake_dask_clients == []
     assert executor.client is None
+
+
+def _write_multi_row_group_parquet(src_path, dst_path, row_group_sizes):
+    import pyarrow.parquet as pq
+
+    table = pq.ParquetFile(src_path).read()
+    with pq.ParquetWriter(dst_path, table.schema) as writer:
+        offset = 0
+        for size in row_group_sizes:
+            if size > 0:
+                writer.write_table(table.slice(offset, size))
+            offset += size
+
+
+def test_use_row_groups_validation():
+    from coffea.processor.executor import FileMeta
+
+    with pytest.raises(
+        ValueError, match="use_row_groups is only supported for parquet"
+    ):
+        processor.Runner(
+            executor=processor.IterativeExecutor(),
+            format="root",
+            use_row_groups=True,
+        )
+
+    with pytest.raises(ValueError, match="align_clusters is only supported for ROOT"):
+        processor.Runner(
+            executor=processor.IterativeExecutor(),
+            format="parquet",
+            align_clusters=True,
+        )
+
+    fm = FileMeta(
+        "ds",
+        "f.parquet",
+        None,
+        {"numentries": 10, "uuid": b"u", "clusters": [0, 10], "row_groups": [0, 10]},
+    )
+    assert fm.populated(clusters=True, row_groups=False)
+    assert fm.populated(clusters=False, row_groups=True)
+    assert not FileMeta(
+        "ds", "f.parquet", None, {"numentries": 10, "uuid": b"u"}
+    ).populated(row_groups=True)
+
+    with pytest.raises(RuntimeError):
+        list(
+            FileMeta("ds", "f.parquet", None, {"numentries": 10, "uuid": b"u"}).chunks(
+                5, use_row_groups=True
+            )
+        )
+
+    with pytest.raises(ValueError, match="Cannot enable both"):
+        list(fm.chunks(5, align_clusters=True, use_row_groups=True))
+
+
+def test_metadata_fetcher_parquet_row_groups(tmp_path):
+    from coffea.processor.executor import FileMeta
+
+    multi = str(tmp_path / "multi.parquet")
+    _write_multi_row_group_parquet("tests/samples/nano_dy.parquet", multi, [10, 10, 20])
+    item = FileMeta("ZJets", multi, None)
+
+    (default_meta,) = processor.Runner.metadata_fetcher_parquet(item)
+    assert default_meta.metadata["numentries"] == 40
+    assert "row_groups" not in default_meta.metadata
+
+    (rg_meta,) = processor.Runner.metadata_fetcher_parquet(item, use_row_groups=True)
+    assert rg_meta.metadata["row_groups"] == [0, 10, 20, 40]
+
+
+@pytest.mark.parametrize(
+    "rg_sizes, chunksize, expected_ranges",
+    [
+        ([10, 10, 5], 8, [(0, 10), (10, 20), (20, 25)]),
+        ([10, 10, 5], 15, [(0, 20), (20, 25)]),
+        ([40], 7, [(0, 40)]),
+    ],
+)
+def test_preprocessing_parquet_use_row_groups(
+    tmp_path, rg_sizes, chunksize, expected_ranges
+):
+    pq_path = str(tmp_path / "sample.parquet")
+    _write_multi_row_group_parquet("tests/samples/nano_dy.parquet", pq_path, rg_sizes)
+
+    runner = processor.Runner(
+        executor=processor.IterativeExecutor(),
+        schema=schemas.NanoAODSchema,
+        chunksize=chunksize,
+        use_row_groups=True,
+        format="parquet",
+    )
+    chunks = list(
+        runner.preprocess({"ZJets": {"treename": "Events", "files": [pq_path]}})
+    )
+    assert [(c.entrystart, c.entrystop) for c in chunks] == expected_ranges
+
+
+def test_preprocessing_parquet_use_row_groups_empty_files(tmp_path):
+    import pyarrow.parquet as pq
+
+    zero_rg_empty = str(tmp_path / "zero_rg_empty.parquet")
+    schema = pq.ParquetFile("tests/samples/nano_dy.parquet").schema_arrow
+    with pq.ParquetWriter(zero_rg_empty, schema):
+        pass
+
+    runner = processor.Runner(
+        executor=processor.IterativeExecutor(),
+        schema=schemas.NanoAODSchema,
+        chunksize=7,
+        use_row_groups=True,
+        format="parquet",
+    )
+    chunks = list(
+        runner.preprocess(
+            {
+                "one_empty_rg": {
+                    "treename": "Events",
+                    "files": ["tests/samples/nano_dy_empty.parquet"],
+                },
+                "zero_empty_rg": {
+                    "treename": "Events",
+                    "files": [zero_rg_empty],
+                },
+            }
+        )
+    )
+    assert [(c.dataset, c.entrystart, c.entrystop) for c in chunks] == [
+        ("one_empty_rg", 0, 0),
+        ("zero_empty_rg", 0, 0),
+    ]
+
+
+def test_parquet_use_row_groups_avoids_wasted_reads_and_matches_results(
+    tmp_path, monkeypatch
+):
+    import pyarrow.parquet as pq
+
+    multi = str(tmp_path / "multi_dy.parquet")
+    _write_multi_row_group_parquet("tests/samples/nano_dy.parquet", multi, [15, 15, 10])
+
+    read_calls = []
+    read_rg_calls = []
+    orig_read = pq.ParquetFile.read
+    orig_read_rg = pq.ParquetFile.read_row_groups
+
+    def spy_read(self, columns=None, use_threads=True, **kwargs):
+        if self.metadata.num_row_groups == 3:
+            read_calls.append(columns)
+        return orig_read(self, columns=columns, use_threads=use_threads, **kwargs)
+
+    def spy_read_rg(self, row_groups, columns=None, use_threads=True, **kwargs):
+        if self.metadata.num_row_groups == 3:
+            read_rg_calls.append((tuple(row_groups), tuple(columns or ())))
+        return orig_read_rg(
+            self, row_groups, columns=columns, use_threads=use_threads, **kwargs
+        )
+
+    monkeypatch.setattr(pq.ParquetFile, "read", spy_read)
+    monkeypatch.setattr(pq.ParquetFile, "read_row_groups", spy_read_rg)
+
+    runner = processor.Runner(
+        executor=processor.IterativeExecutor(),
+        schema=schemas.NanoAODSchema,
+        chunksize=12,
+        use_row_groups=True,
+        format="parquet",
+    )
+    out = runner(
+        {
+            "ZJets": {
+                "treename": "Events",
+                "files": [multi],
+                "metadata": {"checkusermeta": True, "someusermeta": "hello"},
+            }
+        },
+        processor_instance=NanoEventsProcessor(mode="virtual", check_filehandle=True),
+        treename="Events",
+    )
+    assert out["cutflow"]["ZJets_pt"] == 18
+    assert out["cutflow"]["ZJets_mass"] == 6
+    assert read_calls == []
+    assert any(rgs == (0,) for rgs, _ in read_rg_calls)
+    assert any(rgs == (1,) for rgs, _ in read_rg_calls)
+    assert any(rgs == (2,) for rgs, _ in read_rg_calls)
+
+
+def test_parquet_use_row_groups_maxchunks_and_cache_upgrade(tmp_path):
+    multi = str(tmp_path / "multi_dy.parquet")
+    _write_multi_row_group_parquet("tests/samples/nano_dy.parquet", multi, [15, 15, 10])
+    fileset = {"ZJets": {"treename": "Events", "files": [multi]}}
+    cache = {}
+
+    plain = processor.Runner(
+        executor=processor.IterativeExecutor(),
+        schema=schemas.NanoAODSchema,
+        chunksize=8,
+        use_row_groups=False,
+        format="parquet",
+        metadata_cache=cache,
+    )
+    plain_chunks = list(plain.preprocess(fileset))
+    assert len(plain_chunks) == 5
+
+    aligned = processor.Runner(
+        executor=processor.IterativeExecutor(),
+        schema=schemas.NanoAODSchema,
+        chunksize=8,
+        use_row_groups=True,
+        maxchunks=2,
+        format="parquet",
+        metadata_cache=cache,
+    )
+    aligned_chunks = list(aligned.preprocess(fileset))
+    assert [(c.entrystart, c.entrystop) for c in aligned_chunks] == [
+        (0, 15),
+        (15, 30),
+    ]
+
+    all_chunks_runner = processor.Runner(
+        executor=processor.IterativeExecutor(),
+        schema=schemas.NanoAODSchema,
+        chunksize=8,
+        use_row_groups=True,
+        maxchunks=10,
+        format="parquet",
+        metadata_cache=cache,
+    )
+    assert [
+        (c.entrystart, c.entrystop) for c in all_chunks_runner.preprocess(fileset)
+    ] == [
+        (0, 15),
+        (15, 30),
+        (30, 40),
+    ]
+
+
+def test_parquet_use_row_groups_skipbadfiles_and_futures(tmp_path):
+    multi = str(tmp_path / "multi_dy.parquet")
+    _write_multi_row_group_parquet("tests/samples/nano_dy.parquet", multi, [15, 15, 10])
+    fileset = {
+        "ZJets": {
+            "treename": "Events",
+            "files": [
+                str(tmp_path / "missing.parquet"),
+                multi,
+            ],
+        }
+    }
+    runner = processor.Runner(
+        executor=processor.FuturesExecutor(workers=2),
+        schema=schemas.NanoAODSchema,
+        chunksize=12,
+        use_row_groups=True,
+        skipbadfiles=True,
+        format="parquet",
+    )
+    out = runner(fileset, processor_instance=NanoEventsProcessor(mode="virtual"))
+    assert out["cutflow"]["ZJets_pt"] == 18
+    assert out["cutflow"]["ZJets_mass"] == 6
