@@ -884,9 +884,9 @@ class ProcTask(CoffeaVineTask):
         if total < 2:
             return m.soft_terminate()
 
-        m.stats_coffea[
-            "chunks_total"
-        ] += 1  # 1 chunk is split into 2, so we need to add 1 to the total
+        m.stats_coffea["chunks_total"] += (
+            1  # 1 chunk is split into 2, so we need to add 1 to the total
+        )
         m.stats_coffea["chunks_split"] += 1
 
         # remove the original item from the known work items, as it is being
