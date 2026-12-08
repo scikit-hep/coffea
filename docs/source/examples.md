@@ -6,7 +6,6 @@ Each notebook builds on the previous one so it is recommended to go through them
 ```{toctree}
 :maxdepth: 1
 notebooks/nanoevents
-notebooks/getattr_vs_getitem
 notebooks/applying_corrections
 notebooks/analysis_tools
 notebooks/packedselection
