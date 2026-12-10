@@ -10,8 +10,9 @@ def _checkConsistency(against, tocheck):
     else:
         if against != tocheck:
             raise Exception(
-                "Corrector for {} is mixed"
-                "with correctors for {}!".format(tocheck, against)
+                "Corrector for {} is mixed with correctors for {}!".format(
+                    tocheck, against
+                )
             )
     return tocheck
 

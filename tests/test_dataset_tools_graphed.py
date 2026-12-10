@@ -33,8 +33,9 @@ def _write_flag_files(tmp_path):
     with uproot.recreate(missing_root) as f:
         f.mktree("Events", {"x": np.float32})
         f["Events"].extend({"x": np.arange(N, dtype=np.float32) + 100})
-    has_pq, missing_pq = str(tmp_path / "has.parquet"), str(
-        tmp_path / "missing.parquet"
+    has_pq, missing_pq = (
+        str(tmp_path / "has.parquet"),
+        str(tmp_path / "missing.parquet"),
     )
     ak.to_parquet(
         ak.zip({"x": np.arange(N, dtype=np.float32), "flag": np.ones(N, dtype=bool)}),

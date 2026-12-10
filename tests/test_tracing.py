@@ -1,4 +1,6 @@
 import pytest
+import vector
+from packaging.version import Version as parse_version
 
 from coffea.nanoevents import NanoEventsFactory
 
@@ -76,7 +78,12 @@ def test_tracing_nanoevents():
     assert sorted(list(necessary_columns)) == [
         "Electron_eta",
         "Electron_jetIdx",
-        "Electron_phi",  # actual typetracer "overtouching", see https://github.com/scikit-hep/vector/pull/542
+        # typetracer "overtouching" before vector 1.9.1, see https://github.com/scikit-hep/vector/pull/773
+        *(
+            ["Electron_phi"]
+            if parse_version(vector.__version__) < parse_version("1.9.1")
+            else []
+        ),
         "Electron_pt",
         "Jet_btagDeepFlavB",
         "Jet_eta",
@@ -84,7 +91,12 @@ def test_tracing_nanoevents():
         "Jet_phi",
         "Jet_pt",
         "Muon_eta",
-        "Muon_phi",  # actual typetracer "overtouching", see https://github.com/scikit-hep/vector/pull/542
+        # typetracer "overtouching" before vector 1.9.1, see https://github.com/scikit-hep/vector/pull/773
+        *(
+            ["Muon_phi"]
+            if parse_version(vector.__version__) < parse_version("1.9.1")
+            else []
+        ),
         "Muon_pt",
         "nElectron",
         "nJet",
@@ -129,7 +141,12 @@ def test_tracing_nanoevents():
     assert sorted(list(necessary_columns)) == [
         "Electron_eta",
         "Electron_jetIdx",
-        "Electron_phi",  # actual typetracer "overtouchng", see https://github.com/scikit-hep/vector/pull/542
+        # typetracer "overtouching" before vector 1.9.1, see https://github.com/scikit-hep/vector/pull/773
+        *(
+            ["Electron_phi"]
+            if parse_version(vector.__version__) < parse_version("1.9.1")
+            else []
+        ),
         "Electron_pt",
         "Jet_btagDeepFlavB",
         "Jet_eta",
@@ -137,7 +154,12 @@ def test_tracing_nanoevents():
         "Jet_phi",
         "Jet_pt",
         "Muon_eta",
-        "Muon_phi",  # actual typetracer "overtouching", see https://github.com/scikit-hep/vector/pull/542
+        # typetracer "overtouching" before vector 1.9.1, see https://github.com/scikit-hep/vector/pull/773
+        *(
+            ["Muon_phi"]
+            if parse_version(vector.__version__) < parse_version("1.9.1")
+            else []
+        ),
         "Muon_pt",
         "nElectron",
         "nJet",
