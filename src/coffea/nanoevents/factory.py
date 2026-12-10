@@ -192,7 +192,6 @@ class _map_schema_uproot(_map_schema_base):
             },
             "form_key": None,
         }
-        # _lazify_form takes typename off the outer node, where schemas without typenames look
         lform["typenames"] = form.parameters.get("typenames") or branch_typenames
         lform.update(self.base_form_extras)
 

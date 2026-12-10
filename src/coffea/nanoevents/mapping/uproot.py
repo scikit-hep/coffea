@@ -71,7 +71,6 @@ def _lazify_form(form, prefix, docstr=None, typestr=None, path=None):
         form.get("parameters", {}), docstr=docstr, typestr=typestr
     )
     if form["class"].startswith("ListOffset"):
-        # a branch's doc and typename belong on its leaves, not on uproot's outermost node
         form["parameters"] = {
             key: value
             for key, value in form.get("parameters", {}).items()
