@@ -1,4 +1,5 @@
 import os.path as osp
+import time
 
 import pyarrow
 import pytest
@@ -303,6 +304,28 @@ def test_preprocessing_cache_smaller_than_fileset(filetype):
     assert all(chunk.entrystop > 0 for chunk in chunks)
 
 
+def _xs(events):
+    return {"xs": {events.metadata["xs"]}}
+
+
+def test_user_metadata_not_stale_from_metadata_cache():
+    # the metadata cache is keyed on (dataset, filename, treename) only, so a later
+    # run with different user metadata for the same file must not see the old values
+    run = processor.Runner(
+        executor=processor.IterativeExecutor(),
+        schema=schemas.NanoAODSchema,
+        metadata_cache={},
+    )
+    for xs in (1.0, 2.0):
+        fileset = {
+            "dy": {
+                "files": {"tests/samples/nano_dy.root": "Events"},
+                "metadata": {"xs": xs},
+            }
+        }
+        assert run(fileset, _xs) == {"xs": {xs}}
+
+
 @pytest.mark.parametrize(
     "executor", [processor.IterativeExecutor, processor.FuturesExecutor]
 )
@@ -509,6 +532,24 @@ def test_use_result_type_requires_skipbadfiles():
 
 def _one(x):
     return {"n": 1}
+
+
+def _one_or_fail_late(x):
+    if x == 5:
+        time.sleep(1)
+        raise RuntimeError("simulated failure")
+    return {"n": 1}
+
+
+def test_futures_recoverable_keeps_locally_merged_results():
+    # with merging=False the watcher merges finished jobs as it goes, and that
+    # partial result used to be dropped when a later job failed
+    ex = processor.FuturesExecutor(
+        workers=2, recoverable=True, compression=None, status=False
+    )
+    out, exc = ex(list(range(6)), _one_or_fail_late, None)
+    assert isinstance(exc, RuntimeError)
+    assert out == {"n": 5}
 
 
 def test_processor_compression_none_runs():

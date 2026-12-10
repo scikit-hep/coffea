@@ -91,7 +91,8 @@ class FileMeta:
 
     def maybe_populate(self, cache):
         if cache and self in cache:
-            self.metadata = cache[self]
+            fetched = {k: v for k, v in cache[self].items() if k in _PROTECTED_NAMES}
+            self.metadata = {**(self.metadata or {}), **fetched}
 
     def populated(self, clusters=False):
         """Return true if metadata is populated
@@ -344,6 +345,7 @@ class _FuturesHolder:
         self.done = {"futures": 0, "merges": 0}
         self.running = len(self.futures)
         self.refresh = refresh
+        self.merged = None
 
     def update(self, refresh: int = None):
         if refresh is None:
@@ -464,6 +466,7 @@ def _watcher(
                         ),
                         executor.compression,
                     )
+                    FH.merged = merged
         # Add checkpointing
 
         if executor.merging:
@@ -493,6 +496,8 @@ def _wait_for_merges(FH: _FuturesHolder, executor: ExecutorBase) -> Accumulatabl
 
         FH.update()
         recovered = [future.result() for future in FH.completed if _good_future(future)]
+        if FH.merged is not None:
+            recovered.append(FH.merged)
         p_id_m = progress.add_task("Merging finished jobs", unit="merges")
         return _compress(
             accumulate(
@@ -1216,20 +1221,20 @@ class Runner:
     processor_compression: int = 1
     format: str = "root"
     checkpointer: CheckpointerABC | None = None
-    cachestrategy: None | (Literal["dask-worker"] | Callable[..., MutableMapping]) = (
-        None
-    )
+    cachestrategy: None | (
+        Literal["dask-worker"] | Callable[..., MutableMapping]
+    ) = None
 
     def __post_init__(self):
         if self.pre_executor is None:
             self.pre_executor = self.executor
 
-        assert isinstance(
-            self.executor, ExecutorBase
-        ), "Expected executor to derive from ExecutorBase"
-        assert isinstance(
-            self.pre_executor, ExecutorBase
-        ), "Expected pre_executor to derive from ExecutorBase"
+        assert isinstance(self.executor, ExecutorBase), (
+            "Expected executor to derive from ExecutorBase"
+        )
+        assert isinstance(self.pre_executor, ExecutorBase), (
+            "Expected pre_executor to derive from ExecutorBase"
+        )
 
         if self.metadata_cache is None:
             self.metadata_cache = DEFAULT_METADATA_CACHE

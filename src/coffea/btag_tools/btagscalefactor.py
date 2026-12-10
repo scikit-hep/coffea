@@ -128,9 +128,9 @@ class BTagScaleFactor:
                 sorted({x for tup in corr.index.levels[1] for x in tup})
             )
             if numpy.all(edges_eta >= 0):
-                assert (
-                    edges_eta[0] == 0.0
-                ), "BTV correction doesn't cover the middle of the detector!"
+                assert edges_eta[0] == 0.0, (
+                    "BTV correction doesn't cover the middle of the detector!"
+                )
                 edges_eta = numpy.concatenate([-edges_eta[:0:-1], edges_eta])
             edges_pt = numpy.array(
                 sorted({x for tup in corr.index.levels[2] for x in tup})
@@ -160,9 +160,9 @@ class BTagScaleFactor:
             btvflavor_cell = numpy.full(flavor_cell.shape, -1, dtype=fbins.dtype)
             for flav, btv in self._flavor2btvflavor.items():
                 btvflavor_cell[flavor_cell == flav] = btv
-            assert not numpy.any(
-                btvflavor_cell == -1
-            ), "jet flavor with no BTV equivalent in _flavor2btvflavor"
+            assert not numpy.any(btvflavor_cell == -1), (
+                "jet flavor with no BTV equivalent in _flavor2btvflavor"
+            )
             btvflavor_cell = btvflavor_cell.reshape(-1, 1)
 
             base_match = (

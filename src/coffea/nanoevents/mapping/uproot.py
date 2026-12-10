@@ -71,7 +71,6 @@ def _lazify_form(form, prefix, docstr=None, typestr=None, path=None):
         form.get("parameters", {}), docstr=docstr, typestr=typestr
     )
     if form["class"].startswith("ListOffset"):
-        # a branch's doc and typename belong on its leaves, not on uproot's outermost node
         form["parameters"] = {
             key: value
             for key, value in form.get("parameters", {}).items()
@@ -287,7 +286,6 @@ class UprootSourceMapping(BaseSourceMapping):
     ):
         # make sure uproot is single-core since our calling context might not be
         if allow_missing and columnhandle is None:
-
             return awkward.contents.IndexedOptionArray(
                 awkward.index.Index64(numpy.full(stop - start, -1, dtype=numpy.int64)),
                 awkward.contents.NumpyArray(numpy.array([], dtype=bool)),

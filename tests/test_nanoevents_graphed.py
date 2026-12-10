@@ -653,7 +653,8 @@ def test_pickled_plan_runs_in_a_fresh_interpreter(nanoaod, tmp_path):
     )
     assert worker.returncode == 0, worker.stderr
     assert _equal(
-        eval(worker.stdout), ak.to_list(eager.Muon.matched_jet.pt)  # noqa: S307
+        eval(worker.stdout),
+        ak.to_list(eager.Muon.matched_jet.pt),  # noqa: S307
     )
 
 

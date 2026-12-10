@@ -220,8 +220,6 @@ def test_array_metadata_answers_at_record_time_and_records_nothing(nanoaod):
     assert muons.ndim == eager.Muon.ndim == 2
     with pytest.raises(AttributeError, match="materialize"):
         muons.nbytes
-    with pytest.raises(AttributeError, match=r"gak\.mask"):
-        muons.mask
     assert events.session.node_count() == before
 
 

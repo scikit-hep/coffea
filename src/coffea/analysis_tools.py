@@ -6,7 +6,6 @@ but have been migrated and updated to be compatible with awkward-array 1.0
 
 import warnings
 from collections import namedtuple
-from functools import lru_cache
 
 import awkward
 import hist
@@ -618,7 +617,9 @@ class Weights:
         base = (
             modifier[:-4]
             if modifier.endswith("Down")
-            else modifier[:-2] if modifier.endswith("Up") else modifier
+            else modifier[:-2]
+            if modifier.endswith("Up")
+            else modifier
         )
         # a multivariation modifier is named "<weight>_<variation>"; the longest
         # matching weight name is the one that owns it
@@ -1121,9 +1122,9 @@ class NminusOne:
         for i, name in enumerate(self._names):
             stats = (
                 f"Ignoring [{_rcol[5]}]{name:<20}[/{_rcol[5]}]"
-                f"pass = {xev[i+1]:<20}"
+                f"pass = {xev[i + 1]:<20}"
                 f"all = {xev[0]:<20}"
-                f"-- eff = {xev[i+1]*100/xev[0]:.1f} %"
+                f"-- eff = {xev[i + 1] * 100 / xev[0]:.1f} %"
             )
             coffea_console.print(stats)
 
@@ -1131,7 +1132,7 @@ class NminusOne:
             f"[{_rcol[6]}]All cuts[/{_rcol[6]}] {'':<20}"
             f"pass = {xev[-1]:<20}"
             f"all = {xev[0]:<20}"
-            f"-- eff = {xev[-1]*100/xev[0]:.1f} %"
+            f"-- eff = {xev[-1] * 100 / xev[0]:.1f} %"
         )
         coffea_console.print(stats_all)
 
@@ -1700,11 +1701,11 @@ class Cutflow:
         for i, name in enumerate(self._names):
             stats = (
                 f"Cut [{_rcol[5]}]{name:<20}[/{_rcol[5]}]:"
-                f"pass = {xevonecut[i+1]:<20}"
-                f"cumulative pass = {xevcutflow[i+1]:<20}"
+                f"pass = {xevonecut[i + 1]:<20}"
+                f"cumulative pass = {xevcutflow[i + 1]:<20}"
                 f"all = {xevonecut[0]:<20}"
-                f"-- eff = {xevonecut[i+1]*100/xevonecut[0]:.1f} %{'':<20}"
-                f"-- cumulative eff = {xevcutflow[i+1]*100/xevcutflow[0]:.1f} %"
+                f"-- eff = {xevonecut[i + 1] * 100 / xevonecut[0]:.1f} %{'':<20}"
+                f"-- cumulative eff = {xevcutflow[i + 1] * 100 / xevcutflow[0]:.1f} %"
             )
             coffea_console.print(stats)
 
@@ -2305,9 +2306,7 @@ class PackedSelection:
         returns a boolean array where an entry is True if the corresponding entries
         ``cut1 == True``, ``cut2 == False``, and ``cut3`` arbitrary.
         """
-        # copy so a caller mutating the returned mask cannot corrupt the shared cache
-        result = self._require(**names)
-        return result.copy() if isinstance(result, numpy.ndarray) else result
+        return self._require(**names)
 
     def _refuse_graphed(self, method):
         if _is_graphed(self._data):
@@ -2316,7 +2315,6 @@ class PackedSelection:
                 "selections, count the events passing selection.all(...) with gak.sum"
             )
 
-    @lru_cache
     def _require(self, **names):
         for cut, v in names.items():
             if not isinstance(cut, str) or cut not in self._names:
