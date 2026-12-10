@@ -526,7 +526,7 @@ def test_a_cross_reference_after_a_filter_matches_eager(nanoaod, analysis, kwarg
 
 
 def test_a_cross_reference_after_a_filter_runs_on_a_process_pool(nanoaod):
-    local = pytest.importorskip("graphed_exec_local")
+    local = pytest.importorskip("graphed_executors.local")
     events, eager = nanoaod
     assert events.session.backend.worker_factory()().rows_unaligned(
         "method", {"method": "_apply_global_index"}
