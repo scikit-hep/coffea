@@ -1248,20 +1248,20 @@ class Runner:
     processor_compression: int = 1
     format: str = "root"
     checkpointer: CheckpointerABC | None = None
-    cachestrategy: None | (Literal["dask-worker"] | Callable[..., MutableMapping]) = (
-        None
-    )
+    cachestrategy: None | (
+        Literal["dask-worker"] | Callable[..., MutableMapping]
+    ) = None
 
     def __post_init__(self):
         if self.pre_executor is None:
             self.pre_executor = self.executor
 
-        assert isinstance(
-            self.executor, ExecutorBase
-        ), "Expected executor to derive from ExecutorBase"
-        assert isinstance(
-            self.pre_executor, ExecutorBase
-        ), "Expected pre_executor to derive from ExecutorBase"
+        assert isinstance(self.executor, ExecutorBase), (
+            "Expected executor to derive from ExecutorBase"
+        )
+        assert isinstance(self.pre_executor, ExecutorBase), (
+            "Expected pre_executor to derive from ExecutorBase"
+        )
 
         if self.metadata_cache is None:
             self.metadata_cache = DEFAULT_METADATA_CACHE

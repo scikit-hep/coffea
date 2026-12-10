@@ -268,9 +268,9 @@ def test_nanoaod_crossref_declared_target():
             assert target is not None, f"declare a target for {cname}.{pname}"
             for body in bodies:
                 for owner in literal.findall(body):
-                    assert (
-                        owner == target
-                    ), f"{cname}.{pname} resolves against {owner}, expected {target}"
+                    assert owner == target, (
+                        f"{cname}.{pname} resolves against {owner}, expected {target}"
+                    )
 
     assert discovered == set(nanoaod_crossref_targets) | nanoaod_crossref_dynamic
 
@@ -593,9 +593,9 @@ def test_parquet_entry_range_matches_full_slice(
     for field in ("Muon", "Jet", "Electron"):
         sub_pt = ak.to_list(getattr(sub, field).pt)
         full_pt = ak.to_list(getattr(full, field).pt[entry_start:entry_stop])
-        assert (
-            sub_pt == full_pt
-        ), f"{field}.pt mismatch for [{entry_start}:{entry_stop}]"
+        assert sub_pt == full_pt, (
+            f"{field}.pt mismatch for [{entry_start}:{entry_stop}]"
+        )
 
     assert ak.to_list(sub.MET.pt) == ak.to_list(full.MET.pt[entry_start:entry_stop])
 
@@ -868,9 +868,9 @@ def test_schema_behavior_survives_pickling(schemaclass):
     for key, value in behavior.items():
         if isinstance(value, type):
             module = sys.modules[value.__module__]
-            assert (
-                getattr(module, value.__qualname__, None) is value
-            ), f"behavior[{key!r}] is not {value.__module__}.{value.__qualname__}"
+            assert getattr(module, value.__qualname__, None) is value, (
+                f"behavior[{key!r}] is not {value.__module__}.{value.__qualname__}"
+            )
 
 
 @pytest.mark.parametrize("mode", ["eager", "virtual", "dask"])
