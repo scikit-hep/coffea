@@ -316,6 +316,10 @@ class UprootSourceMapping(BaseSourceMapping):
                     entry_stop=stop,
                     decompression_executor=self.decompression_executor,
                     interpretation_executor=self.interpretation_executor,
+                    # virtual arrays already share columns between buffers (see
+                    # BaseSourceMapping._load_column), so uproot's cache would only
+                    # hold another copy of them for as long as the file is open
+                    array_cache=None if self._virtual else "inherit",
                 )
         if isinstance(the_array.layout, awkward.contents.ListOffsetArray):
             the_array = awkward.Array(the_array.layout.to_packed(True))
