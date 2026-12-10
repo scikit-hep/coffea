@@ -124,7 +124,7 @@ docs = [
   "ipython",
   "myst-nb",
   "pydata-sphinx-theme",
-  "sphinx<8",
+  "sphinx",
   "sphinx-autobuild>=2024.10.03",
   "sphinx-automodapi",
   "sphinx-copybutton>=0.3.2",
