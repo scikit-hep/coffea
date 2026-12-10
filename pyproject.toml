@@ -143,6 +143,17 @@ dev = [
 version.source = "vcs"
 build.hooks.vcs.version-file = "src/coffea/_version.py"
 
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "src/coffea",
+    "docs",
+    "binder",
+    "README.rst",
+    "LICENSE",
+]
+exclude = ["/binder/coffea"]
+skip-excluded-dirs = true
 [tool.pytest.ini_options]
 minversion = "6.0"
 testpaths = ["tests"]

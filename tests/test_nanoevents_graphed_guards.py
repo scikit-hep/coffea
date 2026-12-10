@@ -228,7 +228,8 @@ def test_the_dask_arm_still_resolves_an_open_directory(tests_directory):
     assert events._meta.layout.form == eager.layout.form
 
 
-_MISSING_GRAPHED = _GRAPHED_ABSENT.format(body="""
+_MISSING_GRAPHED = _GRAPHED_ABSENT.format(
+    body="""
 from coffea.nanoevents import NanoAODSchema, NanoEventsFactory
 
 try:
@@ -239,7 +240,8 @@ except ModuleNotFoundError as err:
     print(err)
 else:
     raise AssertionError("graphed mode did not notice the missing install")
-""")
+"""
+)
 
 
 def test_missing_graphed_names_the_install(tests_directory):
@@ -248,7 +250,8 @@ def test_missing_graphed_names_the_install(tests_directory):
     assert "pip install coffea[graphed]" in done.stdout
 
 
-_MISSING_GRAPHED_AT_EVENTS = _GRAPHED_ABSENT.format(body="""
+_MISSING_GRAPHED_AT_EVENTS = _GRAPHED_ABSENT.format(
+    body="""
 import pickle
 
 with open(sys.argv[1], "rb") as file:
@@ -259,7 +262,8 @@ except ModuleNotFoundError as err:
     print(err)
 else:
     raise AssertionError("events() did not notice the missing install")
-""")
+"""
+)
 
 
 def test_missing_graphed_at_events_names_the_install(tests_directory, tmp_path):
