@@ -57,6 +57,7 @@ _PROTECTED_NAMES = {
     "numentries",
     "uuid",
     "clusters",
+    "row_groups",
     "preload",
 }
 
@@ -94,11 +95,12 @@ class FileMeta:
             fetched = {k: v for k, v in cache[self].items() if k in _PROTECTED_NAMES}
             self.metadata = {**(self.metadata or {}), **fetched}
 
-    def populated(self, clusters=False):
+    def populated(self, clusters=False, row_groups=False):
         """Return true if metadata is populated
 
         By default, only require bare minimum metadata (numentries, uuid)
-        If clusters is True, then require cluster metadata to be populated
+        If clusters is True, require cluster metadata to be populated
+        If row_groups is True, require parquet row-group metadata to be populated
         """
         if self.metadata is None:
             return False
@@ -106,20 +108,30 @@ class FileMeta:
             return False
         elif clusters and "clusters" not in self.metadata:
             return False
+        elif row_groups and "row_groups" not in self.metadata:
+            return False
         return True
 
-    def chunks(self, target_chunksize, align_clusters):
-        if not self.populated(clusters=align_clusters):
+    def chunks(self, target_chunksize, align_clusters=False, align_row_groups=False):
+        if align_clusters and align_row_groups:
+            raise ValueError("Cannot enable both align_clusters and align_row_groups")
+        if not self.populated(clusters=align_clusters, row_groups=align_row_groups):
             raise RuntimeError
         user_keys = set(self.metadata.keys()) - _PROTECTED_NAMES
         user_meta = {k: self.metadata[k] for k in user_keys}
-        if align_clusters:
+        boundary_key = (
+            "clusters"
+            if align_clusters
+            else ("row_groups" if align_row_groups else None)
+        )
+        if boundary_key is not None:
+            boundaries = self.metadata[boundary_key]
             chunks = [0]
-            for c in self.metadata["clusters"]:
+            for c in boundaries:
                 if c >= chunks[-1] + target_chunksize:
                     chunks.append(c)
-            if self.metadata["clusters"][-1] != chunks[-1]:
-                chunks.append(self.metadata["clusters"][-1])
+            if boundaries[-1] != chunks[-1]:
+                chunks.append(boundaries[-1])
             if chunks == [0]:
                 yield WorkItem(
                     self.dataset,
@@ -1104,6 +1116,15 @@ class ParquetFileContext:
         self._get_handle()
         return self.filehandle.metadata.num_rows
 
+    @property
+    def row_group_offsets(self):
+        self._get_handle()
+        meta = self.filehandle.metadata
+        offsets = [0]
+        for i in range(meta.num_row_groups):
+            offsets.append(offsets[-1] + meta.row_group(i).num_rows)
+        return offsets
+
     def keys(self):
         self._get_handle()
         return self.branchnames
@@ -1168,6 +1189,11 @@ class Runner:
             If this option is True, we attempt to read those clusters in sequence together,
             hopefully improving overall read performance.
             Defaults to False, only usable when input ``format`` is ``"root"``.
+        align_row_groups: bool, optional
+            Parquet files store groups of rows into row groups compressed as a unit.
+            If this option is True, chunks are aligned to row-group boundaries so no
+            partial row groups are decompressed and discarded.
+            Defaults to False, only usable when input ``format`` is ``"parquet"``.
         savemetrics: bool, optional
             If True, include timing, I/O, and memory usage metrics in the output result.
             Defaults to False.
@@ -1215,6 +1241,7 @@ class Runner:
     skipbadfiles: bool | tuple[type[BaseException], ...] = False
     xrootdtimeout: int | None = 60
     align_clusters: bool = False
+    align_row_groups: bool = False
     savemetrics: bool = False
     use_result_type: bool = False
     schema: schemas.BaseSchema | None = schemas.NanoAODSchema
@@ -1243,6 +1270,8 @@ class Runner:
             raise ValueError(f"format must be 'root' or 'parquet', got {self.format!r}")
         if self.format == "parquet" and self.align_clusters:
             raise ValueError("align_clusters is only supported for ROOT input")
+        if self.format == "root" and self.align_row_groups:
+            raise ValueError("align_row_groups is only supported for parquet input")
 
         if self.use_result_type and self.skipbadfiles is False:
             raise ValueError(
@@ -1416,7 +1445,7 @@ class Runner:
         return out
 
     @staticmethod
-    def metadata_fetcher_parquet(item: FileMeta):
+    def metadata_fetcher_parquet(item: FileMeta, align_row_groups: bool = False):
         with ParquetFileContext(item.filename) as file:
             metadata = {}
             if item.metadata:
@@ -1427,6 +1456,8 @@ class Runner:
                     "uuid": hashlib.md5(item.filename.encode()).digest(),
                 }
             )
+            if align_row_groups:
+                metadata["row_groups"] = file.row_group_offsets
             out = set_accumulator(
                 [FileMeta(item.dataset, item.filename, item.treename, metadata)]
             )
@@ -1471,7 +1502,7 @@ class Runner:
         to_get = {
             filemeta
             for filemeta in fileset
-            if not filemeta.populated(clusters=self.align_clusters)
+            if not filemeta.populated(row_groups=self.align_row_groups)
         }
         if len(to_get) > 0:
             out = set_accumulator()
@@ -1489,7 +1520,10 @@ class Runner:
                 self.automatic_retries,
                 0 if isinstance(pre_executor, DaskExecutor) else self.retries,
                 self.skipbadfiles,
-                self.metadata_fetcher_parquet,
+                partial(
+                    self.metadata_fetcher_parquet,
+                    align_row_groups=self.align_row_groups,
+                ),
                 use_result_type=self.use_result_type,
             )
             out, _ = pre_executor(to_get, closure, out)
@@ -1510,7 +1544,9 @@ class Runner:
     def _filter_badfiles(self, fileset: dict) -> list:
         final_fileset = []
         for filemeta in fileset:
-            if filemeta.populated(clusters=self.align_clusters):
+            if filemeta.populated(
+                clusters=self.align_clusters, row_groups=self.align_row_groups
+            ):
                 final_fileset.append(filemeta)
             elif not self.skipbadfiles:
                 raise RuntimeError(
@@ -1605,6 +1641,7 @@ class Runner:
                 last_chunksize = yield from filemeta.chunks(
                     last_chunksize,
                     self.align_clusters,
+                    self.align_row_groups,
                 )
         else:
             # get just enough file info to compute chunking
@@ -1613,7 +1650,9 @@ class Runner:
             for filemeta in fileset:
                 if nchunks[filemeta.dataset] >= self.maxchunks:
                     continue
-                for chunk in filemeta.chunks(self.chunksize, self.align_clusters):
+                for chunk in filemeta.chunks(
+                    self.chunksize, self.align_clusters, self.align_row_groups
+                ):
                     chunks.append(chunk)
                     nchunks[filemeta.dataset] += 1
                     if nchunks[filemeta.dataset] >= self.maxchunks:

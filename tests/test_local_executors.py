@@ -800,3 +800,40 @@ def test_auto_dask_client_left_alone_for_dataframes(fake_dask_clients):
         assert client is None
     assert fake_dask_clients == []
     assert executor.client is None
+
+
+def test_parquet_align_row_groups(tmp_path):
+    import pyarrow.parquet as pq
+
+    with pytest.raises(
+        ValueError, match="align_row_groups is only supported for parquet"
+    ):
+        processor.Runner(
+            executor=processor.IterativeExecutor(),
+            format="root",
+            align_row_groups=True,
+        )
+
+    multi = str(tmp_path / "multi_dy.parquet")
+    table = pq.ParquetFile("tests/samples/nano_dy.parquet").read()
+    with pq.ParquetWriter(multi, table.schema) as writer:
+        writer.write_table(table.slice(0, 15))
+        writer.write_table(table.slice(15, 15))
+        writer.write_table(table.slice(30, 10))
+
+    runner = processor.Runner(
+        executor=processor.IterativeExecutor(),
+        schema=schemas.NanoAODSchema,
+        chunksize=12,
+        align_row_groups=True,
+        format="parquet",
+    )
+    fileset = {"ZJets": {"treename": "Events", "files": [multi]}}
+    assert [(c.entrystart, c.entrystop) for c in runner.preprocess(fileset)] == [
+        (0, 15),
+        (15, 30),
+        (30, 40),
+    ]
+    out = runner(fileset, processor_instance=NanoEventsProcessor(mode="virtual"))
+    assert out["cutflow"]["ZJets_pt"] == 18
+    assert out["cutflow"]["ZJets_mass"] == 6
