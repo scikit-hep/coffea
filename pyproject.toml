@@ -131,7 +131,9 @@ docs = [
   "sphinx-togglebutton",
   # include optional dependencies that are necessary
   # to build complete set of documentation
-  "coffea[dask,dask-awkward,rucio,caches]"
+  "coffea[dask,dask-awkward,rucio,caches]",
+  "jupyterlab>=4.6.6",
+  "graphviz>=0.21",
 ]
 dev = [
   { include-group = "docs" },
