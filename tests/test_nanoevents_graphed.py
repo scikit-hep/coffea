@@ -476,6 +476,151 @@ def test_plan_read_list_names_the_counter_branch(nanoaod):
     assert _equal(got, reduce_to_lists([eager.Muon.pt, ak.num(eager.Jet, axis=1)]))
 
 
+def _busy(events):
+    # keeps 12 and 15 of the two 20-event halves of nano_dy.root
+    return events[events.PV.npvsGood > 20]
+
+
+def x_matched_gen(events, xp):
+    return _busy(events).Jet.matched_gen.pt
+
+
+def x_parent_parent(events, xp):
+    return _busy(events).GenPart.parent.parent.pdgId
+
+
+def x_distinct_parent(events, xp):
+    return a_gen_distinct_parent(_busy(events), xp)
+
+
+def x_filtered_twice(events, xp):
+    busy = _busy(events)
+    return busy[xp.num(busy.Jet, axis=1) > 3].Jet.matched_gen.pt
+
+
+CROSSREFS_AFTER_FILTER = [
+    x_matched_gen,
+    x_parent_parent,
+    x_distinct_parent,
+    x_filtered_twice,
+]
+
+
+def _plan(output, **kwargs):
+    return graphed.aggregate_plan(
+        output,
+        reduce=reduce_to_lists,
+        combine=combine_lists,
+        empty=no_lists,
+        steps_per_file=2,
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize("kwargs", [{"opt_level": 0}, {}], ids=["opt0", "fused"])
+@pytest.mark.parametrize("analysis", CROSSREFS_AFTER_FILTER, ids=lambda a: a.__name__)
+def test_a_cross_reference_after_a_filter_matches_eager(nanoaod, analysis, kwargs):
+    events, eager = nanoaod
+    got = SequentialRunner().run(_plan(analysis(events, gak), **kwargs)).value
+    assert _equal(got, reduce_to_lists([analysis(eager, ak)]))
+
+
+def test_a_cross_reference_after_a_filter_runs_on_a_process_pool(nanoaod):
+    local = pytest.importorskip("graphed_executors.local")
+    events, eager = nanoaod
+    assert events.session.backend.worker_factory()().rows_unaligned(
+        "method", {"method": "_apply_global_index"}
+    )
+    with local.ProcessPoolExecutor(max_workers=2) as pool:
+        got = pool.run(_plan(x_matched_gen(events, gak))).value
+    assert _equal(got, reduce_to_lists([x_matched_gen(eager, ak)]))
+
+
+def test_a_cross_reference_after_a_varied_filter_matches_eager(nanoaod):
+    from graphed.awkward import gnano
+    from graphed.systematics import universe
+
+    events, eager = nanoaod
+    events = gnano.events(events, is_data=False)
+    jets = events.Jet
+    scales = {"nominal": 1.0, "jes_up": 1.5, "jes_down": 0.5}
+    events = graphed.vary(
+        events,
+        "jes",
+        collections={
+            "Jet": {
+                tag: gak.with_field(jets, jets.pt * scales[f"jes_{tag}"], "pt")
+                for tag in ("up", "down")
+            }
+        },
+    )
+
+    def matched_gen(events, xp, scale=1.0):
+        # the filter keeps a different subset of events in each universe
+        busy = events[xp.sum(events.Jet.pt * scale, axis=1) > 150]
+        return busy.Jet.matched_gen.pt
+
+    varied = matched_gen(events, gak)
+    for label, scale in scales.items():
+        plan = _plan(universe(varied, label))
+        got = SequentialRunner().run(plan).value
+        assert _equal(got, reduce_to_lists([matched_gen(eager, ak, scale)])), label
+
+
+def _in_two_steps(tests_directory):
+    path = os.path.join(tests_directory, "samples", "nano_dy.root")
+    files = {path: {"object_path": "Events", "steps": [[0, 20], [20, 40]]}}
+    return NanoEventsFactory.from_root(
+        files, schemaclass=NanoAODSchema, mode="graphed"
+    ).events()
+
+
+@pytest.mark.parametrize(
+    "analysis",
+    [
+        lambda events: events.GenPart.parent.pdgId,
+        lambda events: _busy(events).GenPart.parent.pdgId,
+    ],
+    ids=["unfiltered", "filtered"],
+)
+def test_materialize_resolves_a_cross_reference_in_every_partition(
+    tests_directory, nanoaod, analysis
+):
+    events = _in_two_steps(tests_directory)
+    _, eager = nanoaod
+    got = events.session.materialize(analysis(events))
+    assert _equal(ak.to_list(got), ak.to_list(analysis(eager)))
+
+
+def test_a_sample_spanning_partitions_refuses_a_cross_reference(
+    tests_directory, nanoaod
+):
+    events = _in_two_steps(tests_directory)
+    _, eager = nanoaod
+    parents = events.GenPart.parent.pdgId
+    got = graphed.materialize(parents, entries=20)
+    assert _equal(ak.to_list(got), ak.to_list(eager[:20].GenPart.parent.pdgId))
+    with pytest.raises(ValueError, match="span 2 partitions"):
+        graphed.materialize(parents, entries=30)
+
+
+@pytest.mark.parametrize(
+    "misaligned",
+    [
+        lambda events: events.Jet.pt + _busy(events).Jet.pt,
+        lambda events: events.Jet.delta_r(_busy(events).Jet),
+    ],
+    ids=["elementwise", "method"],
+)
+def test_other_ops_on_a_filtered_and_an_unfiltered_array_still_refuse(
+    nanoaod, misaligned
+):
+    events, _ = nanoaod
+    plan = _plan(misaligned(events))
+    with pytest.raises(graphed.errors.StageError, match="different row sets"):
+        SequentialRunner().run(plan)
+
+
 def test_pickled_plan_runs_in_a_fresh_interpreter(nanoaod, tmp_path):
     events, eager = nanoaod
     plan = graphed.aggregate_plan(
