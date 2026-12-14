@@ -921,9 +921,9 @@ def test_column_trimmed_root_nanoevents(tmp_path, mode):
     assert ak.to_list(matched) == ak.to_list(events.Jet.matched_electrons)
 
 
-def test_parquet_entry_range_reads_only_needed_row_groups(
-    tests_directory, tmp_path, monkeypatch
-):
+def test_parquet_entry_range_reads_only_needed_row_groups(tests_directory, tmp_path):
+    from coffea.nanoevents.mapping.parquet import _row_groups_for_range
+
     src = f"{tests_directory}/samples/nano_dy.extensionarray.parquet"
     dst = str(tmp_path / "ext_multi.parquet")
     full_table = pq.ParquetFile(src).read()
@@ -932,28 +932,22 @@ def test_parquet_entry_range_reads_only_needed_row_groups(
         writer.write_table(full_table.slice(15, 15))
         writer.write_table(full_table.slice(30, 10))
 
-    rg_calls = []
-    orig_read_rg = pq.ParquetFile.read_row_groups
-
-    def spy_read_rg(self, row_groups, columns=None, use_threads=True, **kwargs):
-        rg_calls.append(tuple(row_groups))
-        return orig_read_rg(
-            self, row_groups, columns=columns, use_threads=use_threads, **kwargs
-        )
-
-    monkeypatch.setattr(pq.ParquetFile, "read_row_groups", spy_read_rg)
+    file = pq.ParquetFile(dst)
+    assert _row_groups_for_range(file, 15, 30) == ([1], 15)
+    assert _row_groups_for_range(file, 10, 20) == ([0, 1], 0)
+    assert _row_groups_for_range(file, 0, 40) == (None, 0)
+    assert _row_groups_for_range(file, 20, 20) == ([], 20)
+    assert _row_groups_for_range(file, None, None) == (None, 0)
 
     full = NanoEventsFactory.from_parquet(
         dst, schemaclass=NanoAODSchema, mode="eager"
     ).events()
-    rg_calls.clear()
-
-    sub = NanoEventsFactory.from_parquet(
-        dst,
-        schemaclass=NanoAODSchema,
-        mode="virtual",
-        entry_start=15,
-        entry_stop=30,
-    ).events()
-    assert ak.to_list(sub.Muon.pt) == ak.to_list(full.Muon.pt[15:30])
-    assert rg_calls == [(1,), (1,)]
+    for start, stop in [(15, 30), (10, 20), (12, 35)]:
+        sub = NanoEventsFactory.from_parquet(
+            dst,
+            schemaclass=NanoAODSchema,
+            mode="virtual",
+            entry_start=start,
+            entry_stop=stop,
+        ).events()
+        assert ak.to_list(sub.Muon.pt) == ak.to_list(full.Muon.pt[start:stop])
