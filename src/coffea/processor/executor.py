@@ -1152,12 +1152,18 @@ def _open_root_file(filename, fileuuid, timeout, uproot_options):
 
 @contextmanager
 def _reused_root_file(file):
-    """Use a cached open file without closing it; forget it if processing fails."""
+    """Use a cached open file without closing it; forget it if processing fails.
+
+    Its array cache is emptied after each chunk: the arrays are cached by entry
+    range, so the next chunk cannot use them."""
     try:
         yield file
     except BaseException:
         _close_cached_root_file()
         raise
+    else:
+        if file.file.array_cache is not None:
+            file.file.array_cache.clear()
 
 
 @dataclass
