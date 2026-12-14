@@ -919,3 +919,35 @@ def test_column_trimmed_root_nanoevents(tmp_path, mode):
     if mode == "dask":
         matched = matched.compute()
     assert ak.to_list(matched) == ak.to_list(events.Jet.matched_electrons)
+
+
+def test_parquet_entry_range_reads_only_needed_row_groups(tests_directory, tmp_path):
+    from coffea.nanoevents.mapping.parquet import _row_groups_for_range
+
+    src = f"{tests_directory}/samples/nano_dy.extensionarray.parquet"
+    dst = str(tmp_path / "ext_multi.parquet")
+    full_table = pq.ParquetFile(src).read()
+    with pq.ParquetWriter(dst, full_table.schema) as writer:
+        writer.write_table(full_table.slice(0, 15))
+        writer.write_table(full_table.slice(15, 15))
+        writer.write_table(full_table.slice(30, 10))
+
+    file = pq.ParquetFile(dst)
+    assert _row_groups_for_range(file, 15, 30) == ([1], 15)
+    assert _row_groups_for_range(file, 10, 20) == ([0, 1], 0)
+    assert _row_groups_for_range(file, 0, 40) == (None, 0)
+    assert _row_groups_for_range(file, 20, 20) == ([], 20)
+    assert _row_groups_for_range(file, None, None) == (None, 0)
+
+    full = NanoEventsFactory.from_parquet(
+        dst, schemaclass=NanoAODSchema, mode="eager"
+    ).events()
+    for start, stop in [(15, 30), (10, 20), (12, 35)]:
+        sub = NanoEventsFactory.from_parquet(
+            dst,
+            schemaclass=NanoAODSchema,
+            mode="virtual",
+            entry_start=start,
+            entry_stop=stop,
+        ).events()
+        assert ak.to_list(sub.Muon.pt) == ak.to_list(full.Muon.pt[start:stop])
