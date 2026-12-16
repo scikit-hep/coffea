@@ -476,6 +476,33 @@ def test_plan_read_list_names_the_counter_branch(nanoaod):
     assert _equal(got, reduce_to_lists([eager.Muon.pt, ak.num(eager.Jet, axis=1)]))
 
 
+def _busy(events):
+    return events[events.PV.npvsGood > 20]
+
+
+def _run(output):
+    plan = graphed.aggregate_plan(
+        output,
+        reduce=reduce_to_lists,
+        combine=combine_lists,
+        empty=no_lists,
+        steps_per_file=2,
+    )
+    return SequentialRunner().run(plan).value
+
+
+def test_a_cross_reference_after_a_filter_matches_eager(nanoaod):
+    events, eager = nanoaod
+    got = _run(_busy(events).Jet.matched_gen.pt)
+    assert _equal(got, reduce_to_lists([_busy(eager).Jet.matched_gen.pt]))
+
+
+def test_other_methods_on_a_filtered_and_an_unfiltered_array_still_refuse(nanoaod):
+    events, _ = nanoaod
+    with pytest.raises(graphed.errors.StageError, match="different row sets"):
+        _run(events.Jet.delta_r(_busy(events).Jet))
+
+
 def test_pickled_plan_runs_in_a_fresh_interpreter(nanoaod, tmp_path):
     events, eager = nanoaod
     plan = graphed.aggregate_plan(
