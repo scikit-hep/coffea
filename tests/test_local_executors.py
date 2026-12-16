@@ -327,6 +327,69 @@ def test_user_metadata_not_stale_from_metadata_cache():
         assert run(fileset, _xs) == {"xs": {xs}}
 
 
+def _first_lumi_block(file):
+    return {"first_lumi": int(file["Events"]["luminosityBlock"].array(entry_stop=1)[0])}
+
+
+def _metadata_first_lumi(events):
+    return {"first_lumi": {events.metadata["first_lumi"]}}
+
+
+@pytest.mark.parametrize(
+    "executor", [processor.IterativeExecutor, processor.FuturesExecutor]
+)
+def test_preprocess_metadata_extractor(executor):
+    run = processor.Runner(
+        executor=executor(),
+        schema=schemas.NanoAODSchema,
+        chunksize=15,
+        metadata_cache={},
+    )
+    # the file is in the metadata cache after this, and must still be opened
+    # for the extractor below
+    assert all(c.usermeta == {} for c in run.preprocess(_good_fileset))
+
+    chunks = list(run.preprocess(_good_fileset, metadata_extractor=_first_lumi_block))
+    assert len(chunks) == 3
+    assert all(c.usermeta == {"first_lumi": 13889} for c in chunks)
+
+    out = run(
+        _good_fileset,
+        processor_instance=_metadata_first_lumi,
+        metadata_extractor=_first_lumi_block,
+    )
+    assert out == {"first_lumi": {13889}}
+
+
+def test_preprocess_metadata_extractor_errors():
+    run = processor.Runner(
+        executor=processor.IterativeExecutor(retries=0),
+        schema=schemas.NanoAODSchema,
+        metadata_cache={},
+    )
+    with pytest.raises(ValueError, match="reserved keys"):
+        list(run.preprocess(_good_fileset, metadata_extractor=lambda f: {"uuid": 0}))
+    with pytest.raises(TypeError, match="must return a mapping"):
+        list(run.preprocess(_good_fileset, metadata_extractor=lambda f: 1))
+
+    def broken(file):
+        raise ValueError("broken extractor")
+
+    skipping = processor.Runner(
+        executor=processor.IterativeExecutor(retries=0),
+        schema=schemas.NanoAODSchema,
+        metadata_cache={},
+        skipbadfiles=(ValueError,),
+    )
+    assert list(skipping.preprocess(_good_fileset, metadata_extractor=broken)) == []
+
+    parquet = processor.Runner(
+        executor=processor.IterativeExecutor(), format="parquet", metadata_cache={}
+    )
+    with pytest.raises(NotImplementedError, match="metadata_extractor"):
+        parquet.preprocess(_good_fileset, metadata_extractor=_first_lumi_block)
+
+
 @pytest.mark.parametrize("mode", ["eager", "virtual"])
 def test_root_file_reused_across_chunks(monkeypatch, mode):
     fileset = {
