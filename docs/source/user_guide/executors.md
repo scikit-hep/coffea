@@ -120,6 +120,23 @@ result = runner(fileset, processor_instance=my_processor)
 
 Coordinate worker factories using the TaskVine CLI or Python APIs; see the TaskVine documentation for examples.
 
+### Map-only mode
+
+Pass `reduce=False` to {class}`~coffea.processor.IterativeExecutor`, {class}`~coffea.processor.FuturesExecutor`, {class}`~coffea.processor.DaskExecutor` or {class}`~coffea.processor.ParslExecutor` to process every chunk on its own instead of merging the outputs. The runner then returns `{WorkItem: output}` for each processed chunk and doesn't call `postprocess`. This suits processors that write their results elsewhere, such as skims or histograms filled on a server, and one failing chunk no longer stops the others: a chunk that crashes its worker, like `KilledWorker` on Dask, is reported in `metrics["failed"]` when `skipbadfiles` includes its exception, and can be resubmitted.
+
+```python
+from distributed.scheduler import KilledWorker
+
+runner = processor.Runner(
+    executor=processor.DaskExecutor(client=client, reduce=False),
+    schema=NanoAODSchema,
+    savemetrics=True,
+    skipbadfiles=(OSError, KilledWorker),
+)
+outputs, metrics = runner(fileset, processor_instance=my_processor)
+retried, retried_metrics = runner(list(metrics["failed"]), processor_instance=my_processor)
+```
+
 ## Switching executors
 
 The processor code stays identical no matter which executor you choose. The example below counts events per dataset and runs locally, then on a Dask cluster, without modifying the processor.

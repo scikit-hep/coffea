@@ -9,7 +9,7 @@ from cachetools import LRUCache
 from coffea import processor
 from coffea.nanoevents import schemas
 from coffea.processor import Err, Ok
-from coffea.processor.executor import ExecutorBase, UprootMissTreeError
+from coffea.processor.executor import ExecutorBase, UprootMissTreeError, WorkItem
 from coffea.processor.test_items import NanoEventsProcessor
 
 _exceptions = (FileNotFoundError, UprootMissTreeError, pyarrow.ArrowInvalid)
@@ -747,6 +747,113 @@ def test_chunks_never_run_reported_without_reason():
         (20, None),
         (30, None),
     ]
+
+
+def _tens_or_fail(x):
+    if x == 3:
+        raise ValueError("bad item")
+    return {"n": 10 * x}
+
+
+@pytest.mark.parametrize(
+    "executor", [processor.IterativeExecutor, processor.FuturesExecutor]
+)
+def test_executor_map_only(executor):
+    ex = executor(reduce=False, status=False)
+    assert ex([], _tens_or_fail, None) == ([], 0)
+    results, code = ex(list(range(5)), _tens_or_fail, None)
+    assert code == 0
+    assert [r.unwrap() for r in results if r.is_ok()] == [
+        {"n": 0},
+        {"n": 10},
+        {"n": 20},
+        {"n": 40},
+    ]
+    assert results[3].is_err()
+    assert isinstance(results[3].exception, ValueError)
+
+
+@pytest.mark.parametrize(
+    "executor", [processor.IterativeExecutor, processor.FuturesExecutor]
+)
+def test_runner_map_only(executor):
+    run = processor.Runner(
+        executor=executor(reduce=False, retries=0),
+        schema=schemas.NanoAODSchema,
+        chunksize=10,
+        savemetrics=True,
+        skipbadfiles=(RuntimeError,),
+    )
+    out, metrics = run(_good_fileset, processor_instance=_fail_on_third_chunk)
+    assert sorted((c.entrystart, o) for c, o in out.items()) == [
+        (0, {"nevents": 10}),
+        (10, {"nevents": 10}),
+        (30, {"nevents": 10}),
+    ]
+    assert {c.entrystart: r for c, r in metrics["failed"].items()} == {
+        20: "RuntimeError: simulated chunk failure"
+    }
+    assert metrics["entries"] == 30
+    assert metrics["chunks"] == 4
+
+    third = [c for c in run.preprocess(_good_fileset) if c.entrystart == 20]
+    with pytest.raises(ValueError, match="No chunks returned results"):
+        run(third, processor_instance=_fail_on_third_chunk)
+
+
+class _MapLosesSecondItem(ExecutorBase):
+    def __call__(self, items, function, accumulator):
+        return [
+            Err(OSError("worker lost")) if i == 1 else Ok(function(item))
+            for i, item in enumerate(items)
+        ], 0
+
+
+def test_runner_map_only_reports_executor_failures():
+    run = processor.Runner(
+        executor=_MapLosesSecondItem(reduce=False),
+        schema=schemas.NanoAODSchema,
+        chunksize=10,
+        savemetrics=True,
+        skipbadfiles=True,
+    )
+    out, metrics = run(_good_fileset, processor_instance=_count_events)
+    assert sorted(c.entrystart for c in out) == [0, 20, 30]
+    assert {c.entrystart: r for c, r in metrics["failed"].items()} == {
+        10: "OSError: worker lost"
+    }
+
+
+def test_map_only_unsupported():
+    with pytest.raises(NotImplementedError, match="reduce=False"):
+        processor.TaskVineExecutor(reduce=False)
+    with pytest.raises(ValueError, match="requires reduce=True"):
+        processor.DaskExecutor(use_dataframes=True, reduce=False)([], abs, None)
+    assert processor.DaskExecutor(reduce=False)([], abs, None) == ([], 0)
+
+
+@pytest.mark.dask_client
+def test_dask_map_only(dask_client):
+    run = processor.Runner(
+        executor=processor.DaskExecutor(
+            client=dask_client, reduce=False, retries=0, status=False
+        ),
+        schema=schemas.NanoAODSchema,
+        chunksize=20,
+    )
+    chunks = list(run.preprocess(_good_fileset))
+    missing = WorkItem(
+        "ZJets",
+        osp.abspath("tests/samples/non_existent.root"),
+        "Events",
+        0,
+        20,
+        chunks[0].fileuuid,
+    )
+    # the failing chunk doesn't stop the others, it is raised once they are done
+    with pytest.raises(Exception, match="Failed to open file") as excinfo:
+        run(chunks + [missing], processor_instance=NanoEventsProcessor(mode="virtual"))
+    assert set(excinfo.value.partial_output) == set(chunks)
 
 
 def test_tailtimeout_deprecation_warns_once():
