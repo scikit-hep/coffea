@@ -643,6 +643,18 @@ def test_automatic_retries_retry_without_skipbadfiles(skipbadfiles):
     assert calls["n"] == 3
 
 
+def test_automatic_retries_reports_skipped_item():
+    def missing(item):
+        raise FileNotFoundError("gone")
+
+    # DaskExecutor passes (item, heavy_input)
+    for arg in ("chunk", ("chunk", b"processor")):
+        out = processor.Runner.automatic_retries(
+            0, True, missing, arg, report_skipped=True
+        )
+        assert out == {"failed": {"chunk": "FileNotFoundError: gone"}}
+
+
 @pytest.mark.parametrize("form", ["int", "class", "instance", "bool"])
 def test_futures_mergepool_forms(form):
     # Bug 25: every documented mergepool form must work and not mutate self.mergepool
@@ -687,6 +699,54 @@ def test_recoverable_partial_output_reachable_in_default_path():
     with pytest.raises(Exception) as excinfo:
         run.run(_good_fileset, processor_instance=_fail_on_third_chunk)
     assert excinfo.value.partial_output == {"nevents": 20}
+
+
+def _count_events(events):
+    return {"nevents": len(events)}
+
+
+@pytest.mark.parametrize(
+    "executor", [processor.IterativeExecutor, processor.FuturesExecutor]
+)
+def test_failed_chunks_reported_and_resubmitted(executor):
+    run = processor.Runner(
+        executor=executor(retries=0),
+        schema=schemas.NanoAODSchema,
+        chunksize=10,
+        savemetrics=True,
+        skipbadfiles=(RuntimeError,),
+    )
+    out, metrics = run(_good_fileset, processor_instance=_fail_on_third_chunk)
+    assert out == {"nevents": 30}
+    failed = metrics["failed"]
+    assert [(c.entrystart, c.entrystop) for c in failed] == [(20, 30)]
+    assert list(failed.values()) == ["RuntimeError: simulated chunk failure"]
+
+    out, metrics = run(list(failed), processor_instance=_count_events)
+    assert out == {"nevents": 10}
+    assert metrics["failed"] == {}
+
+
+class _StopsAfterFirstChunk(ExecutorBase):
+    def __call__(self, items, function, accumulator):
+        out = processor.accumulate([function(items[0])], accumulator)
+        return out, OSError("lost the other chunks")
+
+
+def test_chunks_never_run_reported_without_reason():
+    run = processor.Runner(
+        executor=_StopsAfterFirstChunk(),
+        schema=schemas.NanoAODSchema,
+        chunksize=10,
+        skipbadfiles=True,
+    )
+    out = run.run(_good_fileset, processor_instance=_count_events)
+    assert out["out"] == {"nevents": 10}
+    assert sorted((c.entrystart, r) for c, r in out["failed"].items()) == [
+        (10, None),
+        (20, None),
+        (30, None),
+    ]
 
 
 def test_tailtimeout_deprecation_warns_once():

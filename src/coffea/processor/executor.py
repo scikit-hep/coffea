@@ -1236,6 +1236,10 @@ class Runner:
             Defaults to False, only usable when input ``format`` is ``"parquet"``.
         savemetrics: bool, optional
             If True, include timing, I/O, and memory usage metrics in the output result.
+            ``metrics["failed"]`` maps each chunk that was not processed to the reason:
+            the exception ``skipbadfiles`` matched, as ``"ExceptionType: message"``, or
+            ``None`` if the chunk never ran. ``runner(list(metrics["failed"]), processor)``
+            resubmits them.
             Defaults to False.
         schema: BaseSchema instance, optional
             The schema to use for opening the file and interpreting the data.
@@ -1367,9 +1371,14 @@ class Runner:
         func,
         *args,
         use_result_type: bool = False,
+        report_skipped: bool = False,
         **kwargs,
     ):
-        """This should probably defined on Executor-level."""
+        """This should probably defined on Executor-level.
+
+        With ``report_skipped``, a skipped work item returns
+        ``{"failed": {item: "ExceptionType: message"}}`` instead of ``None``.
+        """
         import warnings
 
         skipbadfiles = (OSError,) if skipbadfiles is True else skipbadfiles
@@ -1381,7 +1390,12 @@ class Runner:
             except Exception as e:
                 if retries == retry_count:
                     chain = _exception_chain(e)
-                    if skipbadfiles and any(isinstance(c, skipbadfiles) for c in chain):
+                    matched = None
+                    if skipbadfiles:
+                        matched = next(
+                            (c for c in chain if isinstance(c, skipbadfiles)), None
+                        )
+                    if matched is not None:
                         if use_result_type:
                             # surface the exception instead of silently skipping
                             # so the Runner can wrap it as Err
@@ -1389,6 +1403,14 @@ class Runner:
                         warnings.warn(
                             f"Skipping bad file after {retry_count + 1} attempts. The last exception was: {str(e)}"
                         )
+                        if report_skipped:
+                            item = args[0]
+                            if isinstance(item, tuple):
+                                # DaskExecutor passes (item, heavy_input)
+                                item = item[0]
+                            return {
+                                "failed": {item: f"{type(matched).__name__}: {matched}"}
+                            }
                         break
                     raise e
                 warnings.warn(
@@ -2083,9 +2105,10 @@ class Runner:
                 When ``use_result_type=True``, returns ``Ok(output)`` on success
                 and ``Err(exception)`` on failure (exceptions are captured, not
                 raised). When ``use_result_type=False`` (default), returns the
-                raw output dict and exceptions propagate. See ``__call__`` for
-                the user-facing output with ``savemetrics`` / ``use_dataframes``
-                extraction applied.
+                raw output dict and exceptions propagate. Its ``"failed"`` entry
+                is the same as ``metrics["failed"]``, see ``savemetrics``. See
+                ``__call__`` for the user-facing output with ``savemetrics`` /
+                ``use_dataframes`` extraction applied.
 
         Raises
         ------
@@ -2290,15 +2313,24 @@ class Runner:
             self.skipbadfiles,
             closure,
             use_result_type=self.use_result_type,
+            report_skipped=not self.use_dataframes,
         )
 
         wrapped_out, e = executor(chunks, closure, None)
-        if wrapped_out is None:
+        if wrapped_out is None or "out" not in wrapped_out:
             raise ValueError(
                 "No chunks returned results, verify ``processor`` instance structure.\n"
                 "If you used skipbadfiles=True or similar, it is possible all your files are bad."
             )
         wrapped_out["exception"] = e
+        if not self.use_dataframes:
+            # chunks that were never run, e.g. after a recoverable executor
+            # stopped early, have no reason
+            failed = wrapped_out.setdefault("failed", {})
+            processed = wrapped_out["processed"]
+            for chunk in chunks:
+                if chunk not in processed and chunk not in failed:
+                    failed[chunk] = None
 
         if (
             not self.use_dataframes
@@ -2311,6 +2343,7 @@ class Runner:
 
         if "metrics" in wrapped_out.keys():
             wrapped_out["metrics"]["chunks"] = len(chunks)
+            wrapped_out["metrics"]["failed"] = wrapped_out["failed"]
             for k, v in wrapped_out["metrics"].items():
                 if isinstance(v, set):
                     wrapped_out["metrics"][k] = list(v)
