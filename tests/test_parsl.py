@@ -105,6 +105,29 @@ def test_parsl_htex_executor(tmp_path):
         parsl.clear()
 
 
+def _count(x):
+    return {"n": 1}
+
+
+def test_parsl_executor_loads_config(tmp_path):
+    pytest.importorskip("parsl", minversion="0.7.2")
+    import parsl
+    from parsl.config import Config
+    from parsl.errors import NoDataFlowKernelError
+    from parsl.executors.threads import ThreadPoolExecutor
+
+    config = Config(
+        executors=[ThreadPoolExecutor(max_threads=2)], run_dir=str(tmp_path / "runinfo")
+    )
+    executor = processor.ParslExecutor(config=config, status=False)
+    out, code = executor(list(range(3)), _count, None)
+    assert out == {"n": 3}
+    assert code == 0
+    # the executor loaded the config, so it also cleans up after itself
+    with pytest.raises(NoDataFlowKernelError):
+        parsl.dfk()
+
+
 @pytest.mark.skipif(
     sys.platform.startswith("win"), reason="signals are different on windows"
 )

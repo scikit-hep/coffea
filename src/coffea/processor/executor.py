@@ -1018,6 +1018,7 @@ class ParslExecutor(ExecutorBase):
             return accumulator
         import parsl
         from parsl.app.app import python_app
+        from parsl.errors import NoDataFlowKernelError
 
         from .parsl.timeout import timeout
 
@@ -1028,9 +1029,8 @@ class ParslExecutor(ExecutorBase):
         cleanup = False
         try:
             parsl.dfk()
-        except RuntimeError:
+        except NoDataFlowKernelError:
             cleanup = True
-            pass
         if cleanup and self.config is None:
             raise RuntimeError(
                 "No active parsl DataFlowKernel, must specify a config to construct one"
