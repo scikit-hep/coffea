@@ -164,6 +164,8 @@ class TaskVineExecutor(ExecutorBase):
     def __post_init__(self):
         if not vine:
             print("ndcctools.taskvine module not available")
+        if not self.reduce:
+            raise NotImplementedError("TaskVineExecutor doesn't support reduce=False")
         if self.extra_input_files is None:
             self.extra_input_files = []
         if self.treereduction < 2:

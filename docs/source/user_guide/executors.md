@@ -120,6 +120,23 @@ result = runner(fileset, processor_instance=my_processor)
 
 Coordinate worker factories using the TaskVine CLI or Python APIs; see the TaskVine documentation for examples.
 
+### Map-only mode
+
+Pass `reduce=False` to {class}`~coffea.processor.IterativeExecutor`, {class}`~coffea.processor.FuturesExecutor`, {class}`~coffea.processor.DaskExecutor` or {class}`~coffea.processor.ParslExecutor` to process every chunk on its own instead of merging the outputs. The runner then returns `{WorkItem: output}` for each processed chunk and doesn't call `postprocess`. This suits processors that write their results elsewhere, such as skims or histograms filled on a server, and one failing chunk no longer stops the others: a chunk that crashes its worker, like `KilledWorker` on Dask, is reported in `metrics["failed"]` when `skipbadfiles` includes its exception, and can be resubmitted.
+
+```python
+from distributed.scheduler import KilledWorker
+
+runner = processor.Runner(
+    executor=processor.DaskExecutor(client=client, reduce=False),
+    schema=NanoAODSchema,
+    savemetrics=True,
+    skipbadfiles=(OSError, KilledWorker),
+)
+outputs, metrics = runner(fileset, processor_instance=my_processor)
+retried, retried_metrics = runner(list(metrics["failed"]), processor_instance=my_processor)
+```
+
 ## Switching executors
 
 The processor code stays identical no matter which executor you choose. The example below counts events per dataset and runs locally, then on a Dask cluster, without modifying the processor.
@@ -174,6 +191,7 @@ cluster_result = cluster_runner(fileset, processor_instance=my_processor)
 ## Tips & tricks
 
 - Set `savemetrics=True` on {class}`~coffea.processor.Runner` to collect bytes read, columns touched, and runtime statistics for every executor.
+- With `savemetrics=True`, `metrics["failed"]` maps every chunk that `skipbadfiles` skipped, or that never ran, to the reason. Resubmit them with `runner(list(metrics["failed"]), processor_instance=my_processor)`.
 - Use `processor.SimpleCheckpointer` with the `checkpointer` argument when running long jobs so partially completed chunks persist across restarts.
 - When using `DaskExecutor`, call `client.upload_file` or package your environment so workers have the same code version as the driver.
 - Disable compression (`compression=None`) only if the accumulator payloads are small; otherwise LZ4 saves network transfer time on distributed backends.

@@ -401,6 +401,33 @@ def _good_future(future: Awaitable) -> bool:
     return future.done() and not future.cancelled() and future.exception() is None
 
 
+def _call_result(function: Callable, item) -> Result:
+    try:
+        return Ok(function(item))
+    except Exception as e:
+        return Err(e)
+
+
+def _future_result(future: Awaitable, compressed: bool) -> Result:
+    if future.exception() is not None:
+        return Err(future.exception())
+    return Ok(_decompress(future.result()) if compressed else future.result())
+
+
+def _wait_for_map(futures: list, executor: "ExecutorBase") -> list[Result]:
+    with rich_bar() as progress:
+        p_id = progress.add_task(
+            executor.desc,
+            total=len(futures),
+            unit=executor.unit,
+            disable=not executor.status,
+        )
+        for _ in concurrent.futures.as_completed(futures):
+            progress.update(p_id, advance=1, refresh=True)
+    compressed = executor.compression is not None
+    return [_future_result(future, compressed) for future in futures]
+
+
 @dataclass
 class ExecutorBase:
     # shared by all executors
@@ -409,6 +436,9 @@ class ExecutorBase:
     desc: str = "Processing"
     compression: int | None = 1
     function_name: str | None = None
+    # with reduce=False, __call__ only maps: it returns one Ok(output) or
+    # Err(exception) per item, in order, instead of an accumulator
+    reduce: bool = field(default=True, kw_only=True)
 
     def __call__(
         self,
@@ -546,11 +576,16 @@ class IterativeExecutor(ExecutorBase):
             Ignored for iterative executor
         retries : int, optional
             Number of retries for failed tasks (default: 3)
+        reduce : bool, optional
+            If False, only map: return the output of each item instead of
+            accumulating them, and keep going when an item fails (default: True)
 
     Returns
     -------
         out : tuple(Accumulatable, int | BaseException)
-            ``(accumulator, 0)`` after all items have been merged.
+            ``(accumulator, 0)`` after all items have been merged. With
+            ``reduce=False``, ``(results, 0)``, where ``results`` has one
+            ``Ok(output)`` or ``Err(exception)`` per item, in order.
     """
 
     workers: int = 1
@@ -563,11 +598,14 @@ class IterativeExecutor(ExecutorBase):
         accumulator: Accumulatable,
     ):
         if len(items) == 0:
-            return accumulator
+            return accumulator if self.reduce else ([], 0)
         with rich_bar() as progress:
             p_id = progress.add_task(
                 self.desc, total=len(items), unit=self.unit, disable=not self.status
             )
+            if not self.reduce:
+                tracked = progress.track(items, total=len(items), task_id=p_id)
+                return [_call_result(function, item) for item in tracked], 0
             return (
                 accumulate(
                     progress.track(
@@ -634,13 +672,19 @@ class FuturesExecutor(ExecutorBase):
             Deprecated and ignored; it never had an effect and will be removed in a future release.
         retries : int, optional
             Number of retries for failed tasks (default: 3)
+        reduce : bool, optional
+            If False, only map: return the output of each item instead of
+            accumulating them, and keep going when an item fails. ``merging``,
+            ``mergepool`` and ``recoverable`` don't apply then (default: True)
 
     Returns
     -------
         out : tuple(Accumulatable, int | BaseException)
             ``(accumulator, 0)`` after all items have been merged, or
             ``(partial_accumulator, exception)`` when ``recoverable=True`` and
-            an exception was captured.
+            an exception was captured. With ``reduce=False``, ``(results, 0)``,
+            where ``results`` has one ``Ok(output)`` or ``Err(exception)`` per
+            item, in order.
     """
 
     pool: Callable[..., concurrent.futures.Executor] | concurrent.futures.Executor = (
@@ -686,12 +730,15 @@ class FuturesExecutor(ExecutorBase):
         accumulator: Accumulatable,
     ):
         if len(items) == 0:
-            return accumulator
+            return accumulator if self.reduce else ([], 0)
         if self.compression is not None:
             function = _compression_wrapper(self.compression, function)
         reducer = _reduce(self.compression)
 
         def _processwith(pool, mergepool):
+            if not self.reduce:
+                futures = [pool.submit(function, item) for item in items]
+                return _wait_for_map(futures, self), 0
             FH = _FuturesHolder(
                 {pool.submit(function, item) for item in items}, refresh=2
             )
@@ -778,12 +825,19 @@ class DaskExecutor(ExecutorBase):
             The outputs of individual tasks must be Pandas DataFrames.
 
             .. note:: If ``heavy_input`` is set, ``function`` is assumed to be pure.
+        reduce : bool, optional
+            If False, only map: no reduction tasks are made, each item's output is
+            fetched as it completes, and an item that fails, including one that
+            kills its worker (``KilledWorker``), doesn't stop the others.
+            Can't be combined with ``use_dataframes`` (default: True)
 
     Returns
     -------
         out : tuple(Accumulatable, int | BaseException)
             ``(accumulator, 0)`` after the tree reduction completes. When
             ``use_dataframes=True``, the accumulator is ``{"out": dd.DataFrame}``.
+            With ``reduce=False``, ``(results, 0)``, where ``results`` has one
+            ``Ok(output)`` or ``Err(exception)`` per item, in order.
     """
 
     client: Optional["dask.distributed.Client"] = None  # noqa
@@ -804,8 +858,10 @@ class DaskExecutor(ExecutorBase):
         function: Callable,
         accumulator: Accumulatable,
     ):
+        if not self.reduce and self.use_dataframes:
+            raise ValueError("use_dataframes=True requires reduce=True")
         if len(items) == 0:
-            return accumulator
+            return accumulator if self.reduce else ([], 0)
 
         distributed = _import_distributed()
         _import_dask()
@@ -881,6 +937,30 @@ class DaskExecutor(ExecutorBase):
                 retries=self.retries,
             )
             key_to_item.update({future.key: item for future, item in zip(work, items)})
+        if not self.reduce:
+            position = {id(item): i for i, item in enumerate(items)}
+            results = [None] * len(items)
+            completed = distributed.as_completed(
+                work, with_results=True, raise_errors=False
+            )
+            # without other references, each output leaves the workers once read
+            del work
+            compressed = self.compression is not None
+            with rich_bar() as progress:
+                p_id = progress.add_task(
+                    self.desc,
+                    total=len(results),
+                    unit=self.unit,
+                    disable=not self.status,
+                )
+                for future, result in completed:
+                    i = position[id(key_to_item[future.key])]
+                    if future.status == "finished":
+                        results[i] = Ok(_decompress(result) if compressed else result)
+                    else:
+                        results[i] = Err(future.exception())
+                    progress.update(p_id, advance=1, refresh=True)
+            return results, 0
         if (self.function_name == "get_metadata") or not self.use_dataframes:
             while len(work) > 1:
                 work = self.client.map(
@@ -970,13 +1050,19 @@ class ParslExecutor(ExecutorBase):
             Deprecated and ignored; it never had an effect and will be removed in a future release.
         retries : int, optional
             Number of retries for failed tasks (default: 3)
+        reduce : bool, optional
+            If False, only map: return the output of each item instead of
+            accumulating them, and keep going when an item fails. ``merging``
+            and ``recoverable`` don't apply then (default: True)
 
     Returns
     -------
         out : tuple(Accumulatable, int | BaseException)
             ``(accumulator, 0)`` after all items have been merged, or
             ``(partial_accumulator, exception)`` when ``recoverable=True`` and
-            an exception was captured.
+            an exception was captured. With ``reduce=False``, ``(results, 0)``,
+            where ``results`` has one ``Ok(output)`` or ``Err(exception)`` per
+            item, in order.
     """
 
     tailtimeout: int | None = None
@@ -1015,7 +1101,7 @@ class ParslExecutor(ExecutorBase):
         accumulator: Accumulatable,
     ):
         if len(items) == 0:
-            return accumulator
+            return accumulator if self.reduce else ([], 0)
         import parsl
         from parsl.app.app import python_app
         from parsl.errors import NoDataFlowKernelError
@@ -1057,6 +1143,14 @@ class ParslExecutor(ExecutorBase):
         reducer = timeout(
             python_app(_reduce(self.compression), executors=self.merges_executors)
         )
+
+        if not self.reduce:
+            try:
+                return _wait_for_map([app(item) for item in items], self), 0
+            finally:
+                if cleanup:
+                    parsl.dfk().cleanup()
+                    parsl.clear()
 
         FH = _FuturesHolder(set(map(app, items)), refresh=2)
         try:
@@ -1200,6 +1294,12 @@ class Runner:
             Executor, which implements a callable with inputs: items, function, accumulator
             and performs some action equivalent to:
             ``for item in items: accumulator += function(item)``
+            With an executor made with ``reduce=False``, chunks are processed
+            independently and the output is ``{WorkItem: output}`` of every processed
+            chunk instead of an accumulated result, and ``postprocess`` isn't called.
+            A failing chunk doesn't stop the others: failures ``skipbadfiles`` allows
+            are reported in ``metrics["failed"]``, and the first other one is raised
+            once all chunks are done, with the outputs as its ``partial_output``.
         pre_executor : ExecutorBase instance
             Executor, used to calculate fileset metadata
             Defaults to executor
@@ -1236,6 +1336,10 @@ class Runner:
             Defaults to False, only usable when input ``format`` is ``"parquet"``.
         savemetrics: bool, optional
             If True, include timing, I/O, and memory usage metrics in the output result.
+            ``metrics["failed"]`` maps each chunk that was not processed to the reason:
+            the exception ``skipbadfiles`` matched, as ``"ExceptionType: message"``, or
+            ``None`` if the chunk never ran. ``runner(list(metrics["failed"]), processor)``
+            resubmits them.
             Defaults to False.
         schema: BaseSchema instance, optional
             The schema to use for opening the file and interpreting the data.
@@ -1367,9 +1471,14 @@ class Runner:
         func,
         *args,
         use_result_type: bool = False,
+        report_skipped: bool = False,
         **kwargs,
     ):
-        """This should probably defined on Executor-level."""
+        """This should probably defined on Executor-level.
+
+        With ``report_skipped``, a skipped work item returns
+        ``{"failed": {item: "ExceptionType: message"}}`` instead of ``None``.
+        """
         import warnings
 
         skipbadfiles = (OSError,) if skipbadfiles is True else skipbadfiles
@@ -1381,7 +1490,12 @@ class Runner:
             except Exception as e:
                 if retries == retry_count:
                     chain = _exception_chain(e)
-                    if skipbadfiles and any(isinstance(c, skipbadfiles) for c in chain):
+                    matched = None
+                    if skipbadfiles:
+                        matched = next(
+                            (c for c in chain if isinstance(c, skipbadfiles)), None
+                        )
+                    if matched is not None:
                         if use_result_type:
                             # surface the exception instead of silently skipping
                             # so the Runner can wrap it as Err
@@ -1389,6 +1503,14 @@ class Runner:
                         warnings.warn(
                             f"Skipping bad file after {retry_count + 1} attempts. The last exception was: {str(e)}"
                         )
+                        if report_skipped:
+                            item = args[0]
+                            if isinstance(item, tuple):
+                                # DaskExecutor passes (item, heavy_input)
+                                item = item[0]
+                            return {
+                                "failed": {item: f"{type(matched).__name__}: {matched}"}
+                            }
                         break
                     raise e
                 warnings.warn(
@@ -1517,6 +1639,7 @@ class Runner:
                 "desc": "Preprocessing",
                 "unit": "file",
                 "compression": None,
+                "reduce": True,
             }
             if isinstance(self.pre_executor, (DaskExecutor)):
                 self.pre_executor.heavy_input = None
@@ -1551,6 +1674,7 @@ class Runner:
                 "desc": "Preprocessing",
                 "unit": "file",
                 "compression": None,
+                "reduce": True,
             }
             if isinstance(self.pre_executor, (DaskExecutor)):
                 self.pre_executor.heavy_input = None
@@ -2083,9 +2207,10 @@ class Runner:
                 When ``use_result_type=True``, returns ``Ok(output)`` on success
                 and ``Err(exception)`` on failure (exceptions are captured, not
                 raised). When ``use_result_type=False`` (default), returns the
-                raw output dict and exceptions propagate. See ``__call__`` for
-                the user-facing output with ``savemetrics`` / ``use_dataframes``
-                extraction applied.
+                raw output dict and exceptions propagate. Its ``"failed"`` entry
+                is the same as ``metrics["failed"]``, see ``savemetrics``. See
+                ``__call__`` for the user-facing output with ``savemetrics`` /
+                ``use_dataframes`` extraction applied.
 
         Raises
         ------
@@ -2123,6 +2248,36 @@ class Runner:
             ):
                 return Err(e)
             raise
+
+    def _collect_mapped(self, chunks: list, results: list) -> tuple:
+        """Turn the per-chunk results of a ``reduce=False`` executor into the output of :meth:`run`"""
+        out, processed, failed, metrics = {}, set(), {}, None
+        exception = 0
+        for chunk, result in zip(chunks, results):
+            if result.is_err():
+                chain = _exception_chain(result.exception)
+                matched = next(
+                    (c for c in chain if isinstance(c, self._allowed_exceptions)), None
+                )
+                if matched is not None:
+                    failed[chunk] = f"{type(matched).__name__}: {matched}"
+                elif exception == 0:
+                    exception = result.exception
+                continue
+            value = result.unwrap()
+            if "failed" in value:
+                failed.update(value["failed"])
+                continue
+            out[chunk] = value["out"]
+            processed.update(value["processed"])
+            if "metrics" in value:
+                metrics = accumulate([value["metrics"]], metrics)
+        if not processed and exception == 0:
+            return None, 0
+        wrapped_out = {"out": out, "processed": processed, "failed": failed}
+        if metrics is not None:
+            wrapped_out["metrics"] = metrics
+        return wrapped_out, exception
 
     @contextmanager
     def _auto_dask_client(self):
@@ -2290,18 +2445,30 @@ class Runner:
             self.skipbadfiles,
             closure,
             use_result_type=self.use_result_type,
+            report_skipped=not self.use_dataframes,
         )
 
         wrapped_out, e = executor(chunks, closure, None)
-        if wrapped_out is None:
+        if not executor.reduce:
+            wrapped_out, e = self._collect_mapped(chunks, wrapped_out)
+        if wrapped_out is None or "out" not in wrapped_out:
             raise ValueError(
                 "No chunks returned results, verify ``processor`` instance structure.\n"
                 "If you used skipbadfiles=True or similar, it is possible all your files are bad."
             )
         wrapped_out["exception"] = e
+        if not self.use_dataframes:
+            # chunks that were never run, e.g. after a recoverable executor
+            # stopped early, have no reason
+            failed = wrapped_out.setdefault("failed", {})
+            processed = wrapped_out["processed"]
+            for chunk in chunks:
+                if chunk not in processed and chunk not in failed:
+                    failed[chunk] = None
 
         if (
             not self.use_dataframes
+            and executor.reduce
             and hasattr(processor_instance, "postprocess")
             and callable(processor_instance.postprocess)
         ):
@@ -2311,6 +2478,7 @@ class Runner:
 
         if "metrics" in wrapped_out.keys():
             wrapped_out["metrics"]["chunks"] = len(chunks)
+            wrapped_out["metrics"]["failed"] = wrapped_out["failed"]
             for k, v in wrapped_out["metrics"].items():
                 if isinstance(v, set):
                     wrapped_out["metrics"][k] = list(v)
