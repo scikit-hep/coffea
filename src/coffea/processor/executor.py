@@ -1171,6 +1171,21 @@ def _open_root_file(filename, fileuuid, timeout, uproot_options):
     return file
 
 
+# With Runner(reuse_processor=True), the processor each thread unpickled last, with the
+# bytes it came from, so the next chunks with the same processor don't unpickle it again
+_processor_cache = threading.local()
+
+
+def _load_processor(blob: bytes, reuse: bool):
+    if not reuse:
+        return cloudpickle.loads(lz4f.decompress(blob))
+    entry = getattr(_processor_cache, "entry", None)
+    if entry is None or entry[0] != blob:
+        entry = (blob, cloudpickle.loads(lz4f.decompress(blob)))
+        _processor_cache.entry = entry
+    return entry[1]
+
+
 @contextmanager
 def _reused_root_file(file):
     """Use a cached open file without closing it; forget it if processing fails.
@@ -1251,6 +1266,12 @@ class Runner:
             This is passed as ``compression_level`` to
             `lz4.frame.compress <https://python-lz4.readthedocs.io/en/stable/lz4.frame.html#lz4.frame.compress>`_
             for those curious.
+        reuse_processor: bool, optional
+            If True, each worker thread unpickles the processor once and reuses it for the
+            chunks it processes, instead of unpickling it for every chunk. Only use it when
+            ``process`` doesn't keep state on the processor, since that state would carry
+            over between chunks. Has no effect with ``processor_compression=None``.
+            Defaults to False.
         format: str, optional
             Defines input file format, must be either ``"root"`` or ``"parquet"``.
             Defaults to ``"root"``.
@@ -1286,6 +1307,7 @@ class Runner:
     use_result_type: bool = False
     schema: schemas.BaseSchema | None = schemas.NanoAODSchema
     processor_compression: int = 1
+    reuse_processor: bool = False
     format: str = "root"
     checkpointer: CheckpointerABC | None = None
     cachestrategy: None | (
@@ -1712,6 +1734,7 @@ class Runner:
         iteritems_options: dict,
         checkpointer: CheckpointerABC,
         cache_function: Callable[[], MutableMapping],
+        reuse_processor: bool = False,
     ) -> dict:
         uproot_options = dict(uproot_options)
         xrootdtimeout = uproot_options.pop("timeout", xrootdtimeout)
@@ -1720,7 +1743,7 @@ class Runner:
         if not isinstance(processor_instance, ProcessorABC) and not callable(
             processor_instance
         ):
-            processor_instance = cloudpickle.loads(lz4f.decompress(processor_instance))
+            processor_instance = _load_processor(processor_instance, reuse_processor)
 
         metadata = {
             "dataset": item.dataset,
@@ -2174,8 +2197,10 @@ class Runner:
                     trace=trace,
                 )
             finally:
-                # executors that process chunks in this thread leave the last file open
+                # executors that process chunks in this thread leave the last file open,
+                # and the processor with reuse_processor
                 _close_cached_root_file()
+                _processor_cache.entry = None
         if self.use_dataframes:
             return out
         exception = out.get("exception", 0)
@@ -2255,6 +2280,7 @@ class Runner:
                 iteritems_options=iteritems_options,
                 checkpointer=self.checkpointer,
                 cache_function=partial(self.get_cache, self.cachestrategy),
+                reuse_processor=self.reuse_processor,
             )
         else:
             closure = partial(
@@ -2269,6 +2295,7 @@ class Runner:
                 iteritems_options=iteritems_options,
                 checkpointer=self.checkpointer,
                 cache_function=partial(self.get_cache, self.cachestrategy),
+                reuse_processor=self.reuse_processor,
             )
 
         chunks = list(chunks)
