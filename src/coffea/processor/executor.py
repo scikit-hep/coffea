@@ -1187,6 +1187,20 @@ def _reused_root_file(file):
             file.file.array_cache.clear()
 
 
+def _extract_metadata(metadata_extractor: Callable, file) -> Mapping:
+    extracted = metadata_extractor(file)
+    if not isinstance(extracted, Mapping):
+        raise TypeError(
+            f"metadata_extractor must return a mapping, got {type(extracted).__name__}"
+        )
+    reserved = _PROTECTED_NAMES.intersection(extracted)
+    if reserved:
+        raise ValueError(
+            f"metadata_extractor returned the reserved keys {sorted(reserved)}, please rename them"
+        )
+    return extracted
+
+
 @dataclass
 class Runner:
     """A convenience wrapper to submit jobs for a file set
@@ -1473,17 +1487,7 @@ class Runner:
                 metadata.update(item.metadata)
             metadata.update({"numentries": tree.num_entries, "uuid": file.file.fUUID})
             if metadata_extractor is not None:
-                extracted = metadata_extractor(file)
-                if not isinstance(extracted, Mapping):
-                    raise TypeError(
-                        f"metadata_extractor must return a mapping, got {type(extracted).__name__}"
-                    )
-                reserved = _PROTECTED_NAMES.intersection(extracted)
-                if reserved:
-                    raise ValueError(
-                        f"metadata_extractor returned the reserved keys {sorted(reserved)}, please rename them"
-                    )
-                metadata.update(extracted)
+                metadata.update(_extract_metadata(metadata_extractor, file))
             if align_clusters:
                 if isinstance(tree, uproot.behaviors.RNTuple.HasFields):
                     cluster_starts = [c.num_first_entry for c in tree.cluster_summaries]
@@ -1498,7 +1502,11 @@ class Runner:
         return out
 
     @staticmethod
-    def metadata_fetcher_parquet(item: FileMeta, align_row_groups: bool = False):
+    def metadata_fetcher_parquet(
+        item: FileMeta,
+        align_row_groups: bool = False,
+        metadata_extractor: Callable | None = None,
+    ):
         with ParquetFileContext(item.filename) as file:
             metadata = {}
             if item.metadata:
@@ -1509,6 +1517,9 @@ class Runner:
                     "uuid": hashlib.md5(item.filename.encode()).digest(),
                 }
             )
+            if metadata_extractor is not None:
+                file._get_handle()
+                metadata.update(_extract_metadata(metadata_extractor, file.filehandle))
             if align_row_groups:
                 metadata["row_groups"] = file.row_group_offsets
             out = set_accumulator(
@@ -1558,12 +1569,16 @@ class Runner:
             out, _ = pre_executor(to_get, closure, out)
             self._cache_and_populate(fileset, out)
 
-    def _preprocess_fileset_parquet(self, fileset: dict) -> None:
+    def _preprocess_fileset_parquet(
+        self, fileset: dict, metadata_extractor: Callable | None = None
+    ) -> None:
         # this is a bit of an abuse of map-reduce but ok
+        # the metadata cache doesn't keep what an extractor returned
         to_get = {
             filemeta
             for filemeta in fileset
-            if not filemeta.populated(row_groups=self.align_row_groups)
+            if metadata_extractor is not None
+            or not filemeta.populated(row_groups=self.align_row_groups)
         }
         if len(to_get) > 0:
             out = set_accumulator()
@@ -1584,6 +1599,7 @@ class Runner:
                 partial(
                     self.metadata_fetcher_parquet,
                     align_row_groups=self.align_row_groups,
+                    metadata_extractor=metadata_extractor,
                 ),
                 use_result_type=self.use_result_type,
             )
@@ -2002,10 +2018,11 @@ class Runner:
                 The processor whose column access will be traced. Required when ``trace``
                 is provided.
             metadata_extractor : Callable, optional
-                Called once per file with the open uproot file. The dict it returns is
-                added to that file's metadata, so it reaches ``WorkItem.usermeta`` and
-                ``events.metadata``. Every file is opened when it is given, even if the
-                metadata cache has it. Only supported for ROOT input.
+                Called once per file with the open file: the uproot file for ROOT input,
+                and a ``pyarrow.parquet.ParquetFile`` for parquet input. The dict it
+                returns is added to that file's metadata, so it reaches
+                ``WorkItem.usermeta`` and ``events.metadata``. Every file is opened when
+                it is given, even if the metadata cache has it.
 
         Returns
         -------
@@ -2022,10 +2039,6 @@ class Runner:
         if self.format == "parquet" and trace is not None:
             raise NotImplementedError(
                 "trace/preload is not supported for parquet input"
-            )
-        if self.format == "parquet" and metadata_extractor is not None:
-            raise NotImplementedError(
-                "metadata_extractor is not supported for parquet input"
             )
         if self.format == "parquet" and uproot_options:
             raise ValueError("uproot_options has no effect with format='parquet'")
@@ -2067,7 +2080,7 @@ class Runner:
                 for filemeta in fileset:
                     filemeta.maybe_populate(self.metadata_cache)
 
-                self._preprocess_fileset_parquet(fileset)
+                self._preprocess_fileset_parquet(fileset, metadata_extractor)
                 fileset = self._filter_badfiles(fileset)
 
         return self._chunk_generator(fileset, treename)

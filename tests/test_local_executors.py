@@ -383,11 +383,38 @@ def test_preprocess_metadata_extractor_errors():
     )
     assert list(skipping.preprocess(_good_fileset, metadata_extractor=broken)) == []
 
-    parquet = processor.Runner(
-        executor=processor.IterativeExecutor(), format="parquet", metadata_cache={}
+
+def _schema_sumw(file):
+    return {"sumw": float(file.schema_arrow.metadata[b"sumw"])}
+
+
+def _metadata_sumw(events):
+    return {"sumw": {events.metadata["sumw"]}}
+
+
+def test_preprocess_metadata_extractor_parquet(tmp_path):
+    import pyarrow.parquet as pq
+
+    table = pq.read_table("tests/samples/nano_dy.parquet")
+    metadata = {**table.schema.metadata, b"sumw": b"123.5"}
+    path = str(tmp_path / "nano_dy_sumw.parquet")
+    pq.write_table(table.replace_schema_metadata(metadata), path)
+
+    run = processor.Runner(
+        executor=processor.IterativeExecutor(),
+        schema=schemas.NanoAODSchema,
+        chunksize=15,
+        format="parquet",
+        metadata_cache={},
     )
-    with pytest.raises(NotImplementedError, match="metadata_extractor"):
-        parquet.preprocess(_good_fileset, metadata_extractor=_first_lumi_block)
+    fileset = {"ZJets": {"treename": "Events", "files": [path]}}
+    chunks = list(run.preprocess(fileset, metadata_extractor=_schema_sumw))
+    assert len(chunks) == 3
+    assert all(c.usermeta == {"sumw": 123.5} for c in chunks)
+    out = run(
+        fileset, processor_instance=_metadata_sumw, metadata_extractor=_schema_sumw
+    )
+    assert out == {"sumw": {123.5}}
 
 
 @pytest.mark.parametrize("mode", ["eager", "virtual"])
