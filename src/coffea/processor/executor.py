@@ -1080,6 +1080,109 @@ class ParslExecutor(ExecutorBase):
                 parsl.clear()
 
 
+def _ray_call(function, item):
+    return function(item)
+
+
+def _ray_reduce(compression, *outputs):
+    outputs = [out for out in outputs if out is not None]
+    return _reduce(compression)(outputs) if outputs else None
+
+
+@dataclass
+class RayExecutor(ExecutorBase):
+    """Execute using Ray tasks
+
+    Runs on the Ray cluster that ``ray.init`` connected to, for example
+    ``ray.init(address="ray://head:10001")`` for a cluster at an analysis facility.
+    If Ray isn't initialized, the executor calls ``ray.init(address=address)``
+    itself and, as Ray does when it initializes on its own, leaves it running.
+
+    Parameters
+    ----------
+        items : list
+            List of input arguments
+        function : callable
+            A function to be called on each input, which returns an accumulator instance
+        accumulator : Accumulatable
+            An accumulator to collect the output of the function
+        address : str, optional
+            Passed to ``ray.init`` if Ray isn't initialized yet. ``None`` (default)
+            starts a local Ray instance.
+        treereduction : int, optional
+            Tree reduction factor for output accumulators (default: 20)
+        retries : int, optional
+            Number of times Ray resubmits a task whose worker died, and the number
+            of retries for failed tasks (default: 3)
+        remote_options : dict, optional
+            Extra options for every Ray task, passed to ``.options()``, for example
+            ``{"num_cpus": 1, "memory": 2 * 1024**3}``
+        status : bool, optional
+            If true (default), enable progress bar
+        unit : str, optional
+            Label of progress bar unit
+        desc : str, optional
+            Label of progress bar description
+        compression : int, optional
+            Compress accumulator outputs in flight with LZ4, at level specified (default 1)
+            Set to ``None`` for no compression.
+
+    Returns
+    -------
+        out : tuple(Accumulatable, int)
+            ``(accumulator, 0)`` after the tree reduction completes.
+    """
+
+    address: str | None = None
+    treereduction: int = 20
+    retries: int = 3
+    remote_options: dict | None = None
+
+    def __call__(
+        self,
+        items: Iterable,
+        function: Callable,
+        accumulator: Accumulatable,
+    ):
+        if len(items) == 0:
+            return accumulator
+        import ray
+
+        if not ray.is_initialized():
+            ray.init(address=self.address)
+        if self.compression is not None:
+            function = _compression_wrapper(self.compression, function)
+        options = {"max_retries": self.retries, **(self.remote_options or {})}
+        call = ray.remote(_ray_call).options(**options)
+        reduce = ray.remote(_ray_reduce).options(**options)
+
+        # the processor is part of function, so it goes to the object store
+        # once instead of being serialized with every task
+        function_ref = ray.put(function)
+        work = [call.remote(function_ref, item) for item in items]
+        merged = work
+        while len(merged) > 1:
+            merged = [
+                reduce.remote(self.compression, *merged[i : i + self.treereduction])
+                for i in range(0, len(merged), self.treereduction)
+            ]
+
+        with rich_bar() as progress:
+            p_id = progress.add_task(
+                self.desc, total=len(work), unit=self.unit, disable=not self.status
+            )
+            pending = work
+            while pending:
+                _, pending = ray.wait(
+                    pending, num_returns=len(pending), timeout=0.5, fetch_local=False
+                )
+                progress.update(p_id, completed=len(work) - len(pending), refresh=True)
+        out = ray.get(merged[0])
+        if self.compression is not None:
+            out = _decompress(out)
+        return accumulate([out], accumulator), 0
+
+
 class ParquetFileUprootShim:
     def __init__(self, table, name):
         self.table = table
