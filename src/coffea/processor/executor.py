@@ -202,12 +202,44 @@ class WorkItem:
     treename: str
     entrystart: int
     entrystop: int
-    fileuuid: str
+    fileuuid: bytes
     usermeta: dict | None = field(default=None, compare=False)
     preload: frozenset[str] | None = field(default=None, compare=False)
 
     def __len__(self) -> int:
         return self.entrystop - self.entrystart
+
+    def to_dict(self) -> dict:
+        """Return this work item as a dict that can be written as JSON
+
+        ``fileuuid`` becomes a hex string and ``preload`` a sorted list;
+        ``usermeta`` is kept as is. :meth:`from_dict` reverses this.
+        """
+        return {
+            "dataset": self.dataset,
+            "filename": self.filename,
+            "treename": self.treename,
+            "entrystart": self.entrystart,
+            "entrystop": self.entrystop,
+            "fileuuid": self.fileuuid.hex(),
+            "usermeta": self.usermeta,
+            "preload": None if self.preload is None else sorted(self.preload),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "WorkItem":
+        """Build a work item from the output of :meth:`to_dict`"""
+        preload = data.get("preload")
+        return cls(
+            dataset=data["dataset"],
+            filename=data["filename"],
+            treename=data["treename"],
+            entrystart=data["entrystart"],
+            entrystop=data["entrystop"],
+            fileuuid=bytes.fromhex(data["fileuuid"]),
+            usermeta=data.get("usermeta"),
+            preload=None if preload is None else frozenset(preload),
+        )
 
 
 T = TypeVar("T")
