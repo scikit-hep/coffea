@@ -100,6 +100,21 @@ runner = processor.Runner(executor=executor, schema=NanoAODSchema)
 result = runner(fileset, processor_instance=my_processor)
 ```
 
+### RayExecutor
+
+{class}`~coffea.processor.RayExecutor` runs each chunk as a Ray task on the Ray cluster you are connected to. Connect with `ray.init` first, for example to a Ray cluster at an analysis facility, much like creating a Dask `Client`. Without it, the executor starts a local Ray instance.
+
+```python
+import ray
+from coffea import processor
+from coffea.nanoevents import NanoAODSchema
+
+ray.init(address="ray://ray-head:10001")
+
+runner = processor.Runner(executor=processor.RayExecutor(), schema=NanoAODSchema)
+result = runner(fileset, processor_instance=my_processor)
+```
+
 ### TaskVineExecutor
 
 {class}`~coffea.processor.TaskVineExecutor` brings the TaskVine workflow engine to coffea. It stages processor code, data, and optional environment archives to workers that connect back to the manager.

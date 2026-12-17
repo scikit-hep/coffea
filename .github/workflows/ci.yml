@@ -104,7 +104,7 @@ jobs:
         if [ "$PYTHON_VERSION" = "3.14t" ]; then
           uv pip install --group test '.[caches,parsl,dask,dask-awkward,graphed]'
         else
-          uv pip install --group test '.[caches,parsl,dask,dask-awkward,triton,graphed]'
+          uv pip install --group test '.[caches,parsl,dask,dask-awkward,triton,graphed,ray]'
         fi
     - name: Install coffea and dependencies (macOS)
       if: matrix.os == 'macOS-latest'
@@ -212,7 +212,7 @@ jobs:
         if [ "$PYTHON_VERSION" = "3.14t" ]; then
           uv pip install --group test '.[caches,parsl,dask,dask-awkward,graphed]'
         else
-          uv pip install --group test '.[caches,parsl,dask,dask-awkward,triton,graphed]'
+          uv pip install --group test '.[caches,parsl,dask,dask-awkward,triton,graphed,ray]'
         fi
     - name: Install coffea and dependencies (macOS)
       if: matrix.os == 'macOS-latest'

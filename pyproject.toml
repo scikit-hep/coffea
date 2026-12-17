@@ -96,6 +96,9 @@ graphed = [
 parsl = [
   "parsl>=2024.12.09"
 ]
+ray = [
+  "ray>=2.10",
+]
 rucio = [
   "rucio-clients>=32",
 ]
