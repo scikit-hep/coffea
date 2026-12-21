@@ -872,3 +872,28 @@ def test_parquet_align_row_groups(tmp_path):
     out = runner(fileset, processor_instance=NanoEventsProcessor(mode="virtual"))
     assert out["cutflow"]["ZJets_pt"] == 18
     assert out["cutflow"]["ZJets_mass"] == 6
+
+
+class _CountsCalls(processor.ProcessorABC):
+    def __init__(self):
+        self.calls = 0
+
+    def process(self, events):
+        self.calls += 1
+        return {"calls": [self.calls]}
+
+    def postprocess(self, accumulator):
+        return accumulator
+
+
+@pytest.mark.parametrize("reuse_processor", [False, True])
+def test_reuse_processor(reuse_processor):
+    run = processor.Runner(
+        executor=processor.IterativeExecutor(),
+        schema=schemas.NanoAODSchema,
+        chunksize=10,
+        reuse_processor=reuse_processor,
+    )
+    out = run(_good_fileset, processor_instance=_CountsCalls())
+    # a reused processor keeps the state process() left on it
+    assert sorted(out["calls"]) == ([1, 2, 3, 4] if reuse_processor else [1, 1, 1, 1])
