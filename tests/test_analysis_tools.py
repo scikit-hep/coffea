@@ -538,6 +538,29 @@ def test_packed_selection_basic(dtype):
         sel.add("dask_array", daskarray)
 
 
+@pytest.mark.parametrize("delayed", [False, True])
+def test_packed_selection_nminusone_single_cut(delayed):
+    from coffea.analysis_tools import PackedSelection
+
+    one = np.array([True, True, True, False, False, False])
+    two = np.array([True, False, False, True, False, False])
+    if delayed:
+        dak = pytest.importorskip("dask_awkward")
+        one, two = (dak.from_awkward(ak.Array(x), 2) for x in (one, two))
+
+    selection = PackedSelection()
+    selection.add_multiple({"one": one, "two": two})
+    result = selection.nminusone("one").result()
+    nev, masks = result.nev, result.masks
+    if delayed:
+        nev, masks = dask.compute(nev, masks)
+
+    # without "one" there is no cut left, and "two" was not asked for
+    assert result.labels == ["initial", "N - one", "N"]
+    assert list(nev) == [6, 6, 3]
+    assert np.all(masks[0])
+
+
 def test_packed_selection_nminusone():
     import awkward as ak
 
