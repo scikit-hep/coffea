@@ -18,6 +18,7 @@ from coffea.nanoevents.mapping.parquet import (
     ParquetSourceMapping,
     TrivialParquetOpener,
 )
+from coffea.nanoevents.mapping.uproot import UprootSourceMapping
 from coffea.nanoevents.methods import nanoaod
 from coffea.nanoevents.util import tuple_to_key
 
@@ -557,6 +558,31 @@ def test_uproot_write(tmp_path):
     assert ak.all(orig_base.Muon_eta == test_base.Muon_eta)
     assert ak.all(orig_base.Jet_pt == test_base.Jet_pt)
     assert ak.all(orig_base.MET_pt == test_base.MET_pt)
+
+
+@pytest.mark.parametrize("offsets_first", [True, False])
+def test_jagged_branch_loaded_once(tests_directory, monkeypatch, offsets_first):
+    loads = []
+    extract_column = UprootSourceMapping.extract_column
+
+    def counted(self, columnhandle, *args, **kwargs):
+        loads.append(columnhandle.name)
+        return extract_column(self, columnhandle, *args, **kwargs)
+
+    monkeypatch.setattr(UprootSourceMapping, "extract_column", counted)
+    path = f"{tests_directory}/samples/nano_dy.root"
+    events = NanoEventsFactory.from_root(
+        {path: "Events"}, schemaclass=BaseSchema, mode="virtual"
+    ).events()
+
+    if offsets_first:
+        ak.num(events.Muon_pt)
+    muon_pt = ak.materialize(events.Muon_pt)
+
+    assert loads == ["Muon_pt"]
+    assert events.attrs["@events_factory"]._mapping._shared_columns == {}
+    expected = uproot.open(path)["Events"]["Muon_pt"].array(library="ak")
+    assert ak.array_equal(muon_pt, expected, check_parameters=False)
 
 
 parquet_suffixes = [
