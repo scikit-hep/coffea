@@ -734,19 +734,11 @@ def test_preprocess_calculate_form(dask_client, preprocess_legacy_root):
             ak_add_doc={"__doc__": "title", "typename": "typename"},
         ).layout.form.to_json()
 
-        if preprocess_legacy_root:
-            assert decompress_form(dataset_runnable["ZJets"]["form"]) == raw_form_dy
-            assert decompress_form(dataset_runnable["Data"]["form"]) == raw_form_data
-        else:
-            # dict input returns dict output
-            assert (
-                decompress_form(dataset_runnable["ZJets"]["compressed_form"])
-                == raw_form_dy
-            )
-            assert (
-                decompress_form(dataset_runnable["Data"]["compressed_form"])
-                == raw_form_data
-            )
+        key = "form" if preprocess_legacy_root else "compressed_form"
+        for dataset, expected in (("ZJets", raw_form_dy), ("Data", raw_form_data)):
+            # Avoid asking pytest to diff the entire single-line JSON on failure.
+            matches = decompress_form(dataset_runnable[dataset][key]) == expected
+            assert matches, f"Unexpected {key} for {dataset}"
 
 
 @pytest.mark.dask_client
