@@ -51,8 +51,10 @@ class dense_mapped_lookup(lookup_base):
         mapidx = self._mapping[tuple(idx)]
         out = numpy.ones(mapidx.shape, dtype=numpy.common_type(*args))
         for ifunc in numpy.unique(mapidx):
-            if ifunc < 0 and not ignore_missing:
-                raise ValueError("No correction was available for some items")
+            if ifunc < 0:
+                if not ignore_missing:
+                    raise ValueError("No correction was available for some items")
+                continue
             func = dense_mapped_lookup._compile(self._formulas[ifunc])
             where = mapidx == ifunc
             if isinstance(func, numbers.Number):
