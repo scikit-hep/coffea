@@ -23,6 +23,11 @@ from coffea.dataset_tools import (
 )
 from coffea.dataset_tools.filespec import (
     DataGroupSpec,
+    ROOTFileSpec,
+)
+from coffea.dataset_tools.preprocess import (
+    _compute_non_aligned_steps,
+    get_steps,
 )
 from coffea.nanoevents import BaseSchema, NanoAODSchema
 from coffea.processor.test_items import NanoEventsProcessor, NanoTestProcessor
@@ -1508,3 +1513,48 @@ def test_hash_fileset_accepts_frozenset_preload():
     fs1 = {"A": {"preload": frozenset({"a", "b"}), "files": {"/p/a.root": "Events"}}}
     fs2 = {"A": {"preload": ["a", "b"], "files": {"/p/a.root": "Events"}}}
     assert hash_fileset(fs1) == hash_fileset(fs2)
+
+
+def test_get_steps_no_inverted_steps(tmp_path):
+    fp = tmp_path / "tiny.root"
+    with uproot.recreate(fp) as f:
+        f["Events"] = {"x": list(range(13))}
+
+    normed = awkward.Array(
+        [
+            {
+                "file": str(fp),
+                "object_path": "Events",
+                "steps": None,
+                "num_entries": None,
+                "uuid": None,
+            }
+        ]
+    )
+    out = dask.compute(get_steps(normed, step_size=2, align_clusters=False))[0]
+    steps = awkward.to_list(out[0]["steps"])
+    assert steps == [[0, 3], [3, 6], [6, 9], [9, 12], [12, 13]]
+    ROOTFileSpec(object_path="Events", steps=steps)
+
+
+@pytest.mark.parametrize(
+    "num_entries, step_size",
+    [
+        (0, 2),
+        (5, 100),
+        (13, 2),
+        (40, 7),
+        (10_000, 90),
+    ],
+)
+def test_compute_non_aligned_steps_contiguous(num_entries, step_size):
+    steps = _compute_non_aligned_steps(num_entries, step_size).tolist()
+    if num_entries == 0:
+        assert steps == [[0, 0]]
+        return
+    assert steps[0][0] == 0
+    assert steps[-1][1] == num_entries
+    for prev, nxt in zip(steps, steps[1:]):
+        assert prev[1] == nxt[0]
+    for start, stop in steps:
+        assert 0 <= start < stop <= num_entries
