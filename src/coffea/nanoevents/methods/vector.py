@@ -793,6 +793,22 @@ PtEtaPhiELorentzVectorRecord.ProjectionClass3D = ThreeVectorRecord  # noqa: F821
 PtEtaPhiELorentzVectorRecord.ProjectionClass4D = LorentzVectorRecord  # noqa: F821
 PtEtaPhiELorentzVectorRecord.MomentumClass = LorentzVectorRecord  # noqa: F821
 
+# In Numba-compiled functions, records of these classes become vector's momentum
+# objects, as vector's own records do, so its properties, methods and operators work
+# there. Fields that aren't coordinates aren't available on them inside Numba, so
+# subclasses with more fields, like candidates and NanoAOD collections, aren't listed.
+for _name, _vector_name in (
+    ("TwoVector", "Momentum2D"),
+    ("PolarTwoVector", "Momentum2D"),
+    ("ThreeVector", "Momentum3D"),
+    ("SphericalThreeVector", "Momentum3D"),
+    ("LorentzVector", "Momentum4D"),
+    ("PtEtaPhiMLorentzVector", "Momentum4D"),
+    ("PtEtaPhiELorentzVector", "Momentum4D"),
+):
+    behavior["__numba_typer__", _name] = behavior["__numba_typer__", _vector_name]
+    behavior["__numba_lower__", _name] = behavior["__numba_lower__", _vector_name]
+
 
 __all__ = [
     "TwoVector",

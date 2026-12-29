@@ -1,8 +1,12 @@
+import os.path as osp
+
 import awkward as ak
+import numba
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
+from coffea.nanoevents import NanoAODSchema, NanoEventsFactory
 from coffea.nanoevents.methods import vector
 
 ATOL = 1e-8
@@ -1465,3 +1469,103 @@ def test_ak_reducers(name, fields, behavior):
     assert ak.to_list(ak.sum(a, axis=1, mask_identity=True))[1] is None
     assert ak.to_list(ak.count(a, axis=1)) == [2, 0, 1, 2]
     assert ak.to_list(ak.count_nonzero(a, axis=1)) == [1, 0, 1, 2]
+
+
+_NUMBA_RECORDS = {
+    "TwoVector": {"x": [1.0, -2.0, 3.0], "y": [4.0, 5.0, -6.0]},
+    "PolarTwoVector": {"rho": [1.0, 2.0, 3.0], "phi": [0.1, -1.2, 2.3]},
+    "ThreeVector": {"x": [1.0, -2.0, 3.0], "y": [4.0, 5.0, -6.0], "z": [7.0, 8.0, 9.0]},
+    "SphericalThreeVector": {
+        "rho": [1.0, 2.0, 3.0],
+        "theta": [0.4, 1.1, 2.5],
+        "phi": [0.1, -1.2, 2.3],
+    },
+    "LorentzVector": {
+        "x": [1.0, -2.0, 3.0],
+        "y": [4.0, 5.0, -6.0],
+        "z": [7.0, 8.0, 9.0],
+        "t": [20.0, 30.0, 40.0],
+    },
+    "PtEtaPhiMLorentzVector": {
+        "pt": [10.0, 20.0, 30.0],
+        "eta": [0.5, -1.5, 2.0],
+        "phi": [0.1, -1.2, 2.3],
+        "mass": [0.1, 5.0, 10.0],
+    },
+    "PtEtaPhiELorentzVector": {
+        "pt": [10.0, 20.0, 30.0],
+        "eta": [0.5, -1.5, 2.0],
+        "phi": [0.1, -1.2, 2.3],
+        "energy": [20.0, 60.0, 130.0],
+    },
+}
+
+
+@numba.njit
+def _numba_xy(vectors):
+    out = np.empty((len(vectors), 2))
+    for i, v in enumerate(vectors):
+        out[i, 0] = v.x
+        out[i, 1] = v.y
+    return out
+
+
+@numba.njit
+def _numba_z(vectors):
+    out = np.empty(len(vectors))
+    for i, v in enumerate(vectors):
+        out[i] = v.z
+    return out
+
+
+@numba.njit
+def _numba_mass_of_sum_and_delta_r(a, b):
+    out = np.empty((len(a), 2))
+    for i in range(len(a)):
+        out[i, 0] = (a[i] + b[i]).mass
+        out[i, 1] = a[i].deltaR(b[i])
+    return out
+
+
+@pytest.mark.parametrize("name", list(_NUMBA_RECORDS))
+def test_vector_records_in_numba(name):
+    fields = _NUMBA_RECORDS[name]
+    a = ak.zip(fields, with_name=name, behavior=vector.behavior)
+    assert_allclose(_numba_xy(a), np.stack([a.x, a.y], axis=1))
+    if "LorentzVector" in name or "ThreeVector" in name:
+        assert_allclose(_numba_z(a), a.z)
+    if "LorentzVector" in name:
+        b = a[::-1]
+        assert_allclose(
+            _numba_mass_of_sum_and_delta_r(a, b),
+            np.stack([(a + b).mass, a.delta_r(b)], axis=1),
+        )
+
+
+@numba.njit
+def _numba_charges_and_dimuon_mass(muons, p4s):
+    charge = 0
+    mass = np.full(len(muons), np.nan)
+    for i in range(len(muons)):
+        for muon in muons[i]:
+            charge += muon.charge
+        if len(p4s[i]) >= 2:
+            mass[i] = (p4s[i][0] + p4s[i][1]).mass
+    return charge, mass
+
+
+def test_nanoaod_collections_in_numba(tests_directory):
+    events = NanoEventsFactory.from_root(
+        {osp.join(tests_directory, "samples/nano_dy.root"): "Events"},
+        schemaclass=NanoAODSchema,
+        mode="eager",
+    ).events()
+    muons = events.Muon
+    # collections keep their fields in Numba; naming them as vectors gives vector's math
+    p4s = ak.with_name(muons, "PtEtaPhiMLorentzVector")
+    charge, mass = _numba_charges_and_dimuon_mass(muons, p4s)
+    assert charge == ak.sum(muons.charge)
+    two = ak.num(muons) >= 2
+    # the muon fields are float32, the mass computed in Numba is float64
+    assert_allclose(mass[two], (muons[two][:, 0] + muons[two][:, 1]).mass, rtol=1e-5)
+    assert np.isnan(mass[~two]).all()
