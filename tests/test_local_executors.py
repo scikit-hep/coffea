@@ -382,6 +382,9 @@ def test_preprocess_metadata_extractor_errors():
         skipbadfiles=(ValueError,),
     )
     assert list(skipping.preprocess(_good_fileset, metadata_extractor=broken)) == []
+    # also when the file is in the metadata cache
+    assert len(list(skipping.preprocess(_good_fileset))) == 1
+    assert list(skipping.preprocess(_good_fileset, metadata_extractor=broken)) == []
 
 
 def _schema_sumw(file):

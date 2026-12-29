@@ -1534,12 +1534,10 @@ class Runner:
         metadata_extractor: Callable | None = None,
     ) -> None:
         # this is a bit of an abuse of map-reduce but ok
-        # the metadata cache doesn't keep what an extractor returned
         to_get = {
             filemeta
             for filemeta in fileset
-            if metadata_extractor is not None
-            or not filemeta.populated(clusters=self.align_clusters)
+            if not filemeta.populated(clusters=self.align_clusters)
         }
         if len(to_get) > 0:
             out = set_accumulator()
@@ -1573,12 +1571,10 @@ class Runner:
         self, fileset: dict, metadata_extractor: Callable | None = None
     ) -> None:
         # this is a bit of an abuse of map-reduce but ok
-        # the metadata cache doesn't keep what an extractor returned
         to_get = {
             filemeta
             for filemeta in fileset
-            if metadata_extractor is not None
-            or not filemeta.populated(row_groups=self.align_row_groups)
+            if not filemeta.populated(row_groups=self.align_row_groups)
         }
         if len(to_get) > 0:
             out = set_accumulator()
@@ -1615,8 +1611,6 @@ class Runner:
         for filemeta in fileset:
             if filemeta in fetched:
                 filemeta.metadata = fetched[filemeta]
-            else:
-                filemeta.maybe_populate(self.metadata_cache)
 
     def _filter_badfiles(self, fileset: dict) -> list:
         final_fileset = []
@@ -2053,8 +2047,10 @@ class Runner:
                 fileset = self._limit_preprocess_files(
                     list(self._normalize_fileset(fileset, treename))
                 )
-                for filemeta in fileset:
-                    filemeta.maybe_populate(self.metadata_cache)
+                if metadata_extractor is None:
+                    # the cache doesn't keep what an extractor returned
+                    for filemeta in fileset:
+                        filemeta.maybe_populate(self.metadata_cache)
 
                 self._preprocess_fileset_root(
                     fileset,
@@ -2077,8 +2073,10 @@ class Runner:
                     raise NotImplementedError(
                         "fileset-level 'preload' is not supported for parquet input"
                     )
-                for filemeta in fileset:
-                    filemeta.maybe_populate(self.metadata_cache)
+                if metadata_extractor is None:
+                    # the cache doesn't keep what an extractor returned
+                    for filemeta in fileset:
+                        filemeta.maybe_populate(self.metadata_cache)
 
                 self._preprocess_fileset_parquet(fileset, metadata_extractor)
                 fileset = self._filter_badfiles(fileset)
