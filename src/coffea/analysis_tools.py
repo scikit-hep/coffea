@@ -2425,7 +2425,8 @@ class PackedSelection:
                 None,
             )
         for i, cut in enumerate(names):
-            mask = self.all(*(names[:i] + names[i + 1 :]))
+            # not all(), which requires every stored selection when given no names
+            mask = self.require(**dict.fromkeys(names[:i] + names[i + 1 :], True))
             if commonmask is not None:
                 mask = mask & commonmask
             masks.append(mask)
