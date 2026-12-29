@@ -1266,12 +1266,6 @@ class Runner:
             This is passed as ``compression_level`` to
             `lz4.frame.compress <https://python-lz4.readthedocs.io/en/stable/lz4.frame.html#lz4.frame.compress>`_
             for those curious.
-        reuse_processor: bool, optional
-            If True, each worker thread unpickles the processor once and reuses it for the
-            chunks it processes, instead of unpickling it for every chunk. Only use it when
-            ``process`` doesn't keep state on the processor, since that state would carry
-            over between chunks. Has no effect with ``processor_compression=None``.
-            Defaults to False.
         format: str, optional
             Defines input file format, must be either ``"root"`` or ``"parquet"``.
             Defaults to ``"root"``.
@@ -1292,6 +1286,12 @@ class Runner:
             controls which errors get captured as ``Err`` — anything outside
             that set still propagates. If False (default), returns the output
             directly and raises on error.
+        reuse_processor: bool, optional
+            If True, each worker thread unpickles the processor once and reuses it for the
+            chunks it processes, instead of unpickling it for every chunk. Only use it when
+            ``process`` doesn't keep state on the processor, since that state would carry
+            over between chunks. Has no effect with ``processor_compression=None``.
+            Defaults to False.
     """
 
     executor: ExecutorBase
@@ -1307,12 +1307,12 @@ class Runner:
     use_result_type: bool = False
     schema: schemas.BaseSchema | None = schemas.NanoAODSchema
     processor_compression: int = 1
-    reuse_processor: bool = False
     format: str = "root"
     checkpointer: CheckpointerABC | None = None
     cachestrategy: None | (
         Literal["dask-worker"] | Callable[..., MutableMapping]
     ) = None
+    reuse_processor: bool = False
 
     def __post_init__(self):
         if self.pre_executor is None:
