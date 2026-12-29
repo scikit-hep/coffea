@@ -733,6 +733,7 @@ def test_packed_selection_cutflow():
 
     with pytest.raises(ValueError):
         cutflow.plot_vars({"Ept": events.Electron.pt, "Ephi": events.Electron.phi[:20]})
+
     honecuts, hcutflows, hslabels = cutflow.plot_vars(
         {"ept": events.Electron.pt, "ephi": events.Electron.phi}
     )
@@ -987,6 +988,16 @@ def test_packed_selection_cutflow_extended(weighted, commonmasked, withcategoric
     if weighted:
         assert np.all(honecut.project("onecut").counts() == r_wgtevonecut)
         assert np.all(hcutflow.project("cutflow").counts() == r_wgtevcutflow)
+        if not withcategorical:
+            raw_w = r_weights.weight(r_weightsmodifier)
+            expected_onecut_vars = [
+                np.sum((raw_w[commonmask] if commonmasked else raw_w) ** 2)
+            ] + [np.sum(raw_w[m] ** 2) for m in masksonecut]
+            expected_cutflow_vars = [
+                np.sum((raw_w[commonmask] if commonmasked else raw_w) ** 2)
+            ] + [np.sum(raw_w[m] ** 2) for m in maskscutflow]
+            assert np.allclose(honecut.variances(), expected_onecut_vars)
+            assert np.allclose(hcutflow.variances(), expected_cutflow_vars)
         if withcategorical:
             assert np.all(
                 np.isclose(
@@ -1019,6 +1030,7 @@ def test_packed_selection_cutflow_extended(weighted, commonmasked, withcategoric
 
     with pytest.raises(ValueError):
         cutflow.plot_vars({"Ept": events.Electron.pt, "Ephi": events.Electron.phi[:20]})
+
     honecuts, hcutflows, hslabels, *catlabels = cutflow.plot_vars(
         {"ept": events.Electron.pt, "ephi": events.Electron.phi},
         weighted=weighted,
@@ -1071,6 +1083,53 @@ def test_packed_selection_cutflow_extended(weighted, commonmasked, withcategoric
                 weights=ak.flatten(fill_weights) if weighted else None,
             )
             assert np.all(np.isclose(counts[1:-1], c))
+
+
+def test_eager_weighted_yieldhist_variances_and_scaling():
+    from coffea.analysis_tools import PackedSelection, Weights
+
+    n = 10
+    w = Weights(n)
+    per_event = np.arange(1.0, n + 1.0)
+    w.add("ptw", per_event)
+
+    cut1 = np.array([True] * 6 + [False] * 4)
+    cut2 = np.array([True, False] * 5)
+    common = np.array([False] + [True] * 9)
+
+    sel = PackedSelection()
+    sel.add("cut1", cut1)
+    sel.add("cut2", cut2)
+
+    scale = 2.5
+    honecut, hcutflow, _ = sel.cutflow(
+        "cut1", "cut2", weights=w, commonmask=common
+    ).yieldhist(scale=scale)
+    hn1, _ = sel.nminusone("cut1", "cut2", weights=w, commonmask=common).yieldhist(
+        scale=scale
+    )
+
+    scaled_w = per_event * scale
+    expected_onecut_masks = [common, cut1 & common, cut2 & common]
+    expected_cutflow_masks = [common, cut1 & common, cut1 & cut2 & common]
+    expected_n1_masks = [common, cut2 & common, cut1 & common, cut1 & cut2 & common]
+
+    assert np.allclose(
+        honecut.values(), [np.sum(scaled_w[m]) for m in expected_onecut_masks]
+    )
+    assert np.allclose(
+        honecut.variances(), [np.sum(scaled_w[m] ** 2) for m in expected_onecut_masks]
+    )
+    assert np.allclose(
+        hcutflow.values(), [np.sum(scaled_w[m]) for m in expected_cutflow_masks]
+    )
+    assert np.allclose(
+        hcutflow.variances(), [np.sum(scaled_w[m] ** 2) for m in expected_cutflow_masks]
+    )
+    assert np.allclose(hn1.values(), [np.sum(scaled_w[m]) for m in expected_n1_masks])
+    assert np.allclose(
+        hn1.variances(), [np.sum(scaled_w[m] ** 2) for m in expected_n1_masks]
+    )
 
 
 @pytest.mark.parametrize("optimization_enabled", [True, False])
