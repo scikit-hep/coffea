@@ -893,7 +893,8 @@ class DaskExecutor(ExecutorBase):
                     )
                 )
 
-        work = []
+        items = list(items)
+        work, work_items = [], []
         key_to_item = {}
         if self.worker_affinity:
             workers = list(self.client.run(lambda: 0))
@@ -922,6 +923,7 @@ class DaskExecutor(ExecutorBase):
                     allow_other_workers=False,
                 )
                 work.extend(work_worker)
+                work_items.extend(items_worker)
                 key_to_item.update(
                     {
                         future.key: item
@@ -936,10 +938,12 @@ class DaskExecutor(ExecutorBase):
                 priority=self.priority,
                 retries=self.retries,
             )
+            work_items = items
             key_to_item.update({future.key: item for future, item in zip(work, items)})
         if not self.reduce:
-            position = {id(item): i for i, item in enumerate(items)}
-            results = [None] * len(items)
+            # equal items share a future, since the tasks are pure with a heavy_input
+            keys = {id(item): future.key for future, item in zip(work, work_items)}
+            results = {}
             completed = distributed.as_completed(
                 work, with_results=True, raise_errors=False
             )
@@ -949,18 +953,18 @@ class DaskExecutor(ExecutorBase):
             with rich_bar() as progress:
                 p_id = progress.add_task(
                     self.desc,
-                    total=len(results),
+                    total=len(items),
                     unit=self.unit,
                     disable=not self.status,
                 )
                 for future, result in completed:
-                    i = position[id(key_to_item[future.key])]
                     if future.status == "finished":
-                        results[i] = Ok(_decompress(result) if compressed else result)
+                        result = Ok(_decompress(result) if compressed else result)
                     else:
-                        results[i] = Err(future.exception())
+                        result = Err(future.exception())
+                    results[future.key] = result
                     progress.update(p_id, advance=1, refresh=True)
-            return results, 0
+            return [results[keys[id(item)]] for item in items], 0
         if (self.function_name == "get_metadata") or not self.use_dataframes:
             while len(work) > 1:
                 work = self.client.map(

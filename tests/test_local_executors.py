@@ -855,6 +855,22 @@ def test_dask_map_only(dask_client):
         run(chunks + [missing], processor_instance=NanoEventsProcessor(mode="virtual"))
     assert set(excinfo.value.partial_output) == set(chunks)
 
+    # chunks given twice share a Dask future
+    out = run(chunks + chunks[:1], processor_instance=_count_events)
+    assert out == {chunk: {"nevents": 20} for chunk in chunks}
+
+
+@pytest.mark.dask_client
+@pytest.mark.parametrize("worker_affinity", [False, True])
+def test_dask_map_only_keeps_order(dask_client, worker_affinity):
+    items = [WorkItem("d", "f", "t", i, i + 1, b"") for i in range(10)]
+    executor = processor.DaskExecutor(
+        client=dask_client, reduce=False, status=False, worker_affinity=worker_affinity
+    )
+    results, e = executor(items, lambda item: item.entrystart, None)
+    assert [result.unwrap() for result in results] == list(range(10))
+    assert e == 0
+
 
 def test_tailtimeout_deprecation_warns_once():
     # copy() rebuilds the executor internally; that is not a second occasion to
