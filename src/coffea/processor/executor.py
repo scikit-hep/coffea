@@ -1238,8 +1238,8 @@ class Runner:
             If True, include timing, I/O, and memory usage metrics in the output result.
             ``metrics["failed"]`` maps each chunk that was not processed to the reason:
             the exception ``skipbadfiles`` matched, as ``"ExceptionType: message"``, or
-            ``None`` if the chunk never ran. ``runner(list(metrics["failed"]), processor)``
-            resubmits them.
+            ``None`` if a recoverable executor stopped before the chunk was done.
+            ``runner(list(metrics["failed"]), processor)`` resubmits them.
             Defaults to False.
         schema: BaseSchema instance, optional
             The schema to use for opening the file and interpreting the data.
@@ -2324,8 +2324,8 @@ class Runner:
             )
         wrapped_out["exception"] = e
         if not self.use_dataframes:
-            # chunks that were never run, e.g. after a recoverable executor
-            # stopped early, have no reason
+            # a recoverable executor stops at the first exception, and doesn't
+            # tell which chunk raised it
             failed = wrapped_out.setdefault("failed", {})
             processed = wrapped_out["processed"]
             for chunk in chunks:
