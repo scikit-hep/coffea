@@ -269,7 +269,9 @@ def test_triton_dak(tmp_path, dask_client):
 
 
 def _make_torch_wrapper(**kwargs):
-    pytest.importorskip("torch")
+    torch = pytest.importorskip("torch")
+    if torch.__version__ >= "2.16":
+        pytest.skip("torch.jit.load was removed in torch 2.16")
 
     from coffea.ml_tools.torch_wrapper import torch_wrapper
 
