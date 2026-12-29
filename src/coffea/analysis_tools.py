@@ -919,32 +919,12 @@ class CutflowToNpz:
         self._saver(self._file, **to_save)
 
 
-def _fill_eager_yieldhist(
-    histogram,
-    values,
-    *,
-    weighted,
-    weights=None,
-    masks=(),
-    commonmask=None,
-    scale=None,
-):
-    """Populate a yield histogram, storing exact sum(w^2) variances when weighted."""
-    if scale is not None:
-        values = [value * scale for value in values]
-    if not weighted:
-        histogram.fill(numpy.arange(len(values), dtype=int), weight=values)
-        return
-    view = histogram.view(flow=False)
-    view.value = numpy.asarray(values, dtype=float)
-    weights_sq = weights**2
-    initial_sq = weights_sq[commonmask] if commonmask is not None else weights_sq
-    variances = [float(numpy.sum(initial_sq))]
-    variances.extend(float(numpy.sum(weights_sq[mask])) for mask in masks)
-    if scale is not None:
-        scale_sq = scale**2
-        variances = [variance * scale_sq for variance in variances]
-    view.variance = numpy.asarray(variances, dtype=float)
+def _fill_weighted_yields(h, weight, masks):
+    """Fill bin ``i`` with the weights of the events in ``masks[i]``, one by one so
+    that the variances are ``sum(w**2)``"""
+    for i, mask in enumerate(masks):
+        selected = weight[mask]
+        h.fill(numpy.full(len(selected), i), weight=selected)
 
 
 class NminusOne:
@@ -1218,17 +1198,15 @@ class NminusOne:
             axes.append(hist.storage.Weight())
         if not self._delayed_mode and not do_categorical:
             h = hist.Hist(*axes)
-            _fill_eager_yieldhist(
-                h,
-                self._wgtev if do_weighted else self._nev,
-                weighted=do_weighted,
-                weights=(
-                    self._weights.weight(self._weightsmodifier) if do_weighted else None
-                ),
-                masks=self._masks,
-                commonmask=self._commonmask if do_commonmasked else None,
-                scale=scale if do_scaled else None,
-            )
+            if do_weighted:
+                weight = self._weights.weight(self._weightsmodifier)
+                if do_scaled:
+                    weight = weight * scale
+                initial = self._commonmask if do_commonmasked else slice(None)
+                _fill_weighted_yields(h, weight, [initial, *self._masks])
+            else:
+                nev = [n * scale for n in self._nev] if do_scaled else self._nev
+                h.fill(numpy.arange(len(labels), dtype=int), weight=nev)
         elif self._delayed_mode and not do_categorical:
             dask_awkward = _import_dask_awkward()
 
@@ -1803,28 +1781,20 @@ class Cutflow:
             honecut = hist.Hist(*axes)
             hcutflow = honecut.copy()
             hcutflow.axes.name = ("cutflow",)
-            raw_weights = (
-                self._weights.weight(self._weightsmodifier) if do_weighted else None
-            )
-            commonmask = self._commonmask if do_commonmasked else None
-            _fill_eager_yieldhist(
-                honecut,
-                self._wgtevonecut if do_weighted else self._nevonecut,
-                weighted=do_weighted,
-                weights=raw_weights,
-                masks=self._masksonecut,
-                commonmask=commonmask,
-                scale=scale if do_scaled else None,
-            )
-            _fill_eager_yieldhist(
-                hcutflow,
-                self._wgtevcutflow if do_weighted else self._nevcutflow,
-                weighted=do_weighted,
-                weights=raw_weights,
-                masks=self._maskscutflow,
-                commonmask=commonmask,
-                scale=scale if do_scaled else None,
-            )
+            if do_weighted:
+                weight = self._weights.weight(self._weightsmodifier)
+                if do_scaled:
+                    weight = weight * scale
+                initial = self._commonmask if do_commonmasked else slice(None)
+                _fill_weighted_yields(honecut, weight, [initial, *self._masksonecut])
+                _fill_weighted_yields(hcutflow, weight, [initial, *self._maskscutflow])
+            else:
+                nevonecut, nevcutflow = self._nevonecut, self._nevcutflow
+                if do_scaled:
+                    nevonecut = [n * scale for n in nevonecut]
+                    nevcutflow = [n * scale for n in nevcutflow]
+                honecut.fill(numpy.arange(len(labels), dtype=int), weight=nevonecut)
+                hcutflow.fill(numpy.arange(len(labels), dtype=int), weight=nevcutflow)
         elif self._delayed_mode and not do_categorical:
             dask_awkward = _import_dask_awkward()
 
