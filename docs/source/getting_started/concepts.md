@@ -131,6 +131,7 @@ Coffea supports three distributed schedulers out of the box:
 
 - {class}`~coffea.processor.DaskExecutor` integrates with a running [Dask Distributed](https://distributed.dask.org/en/latest/) cluster via a `distributed.Client`.
 - {class}`~coffea.processor.ParslExecutor` uses [Parsl](https://parsl-project.org/) to target a wide range of HPC and batch backends.
+- {class}`~coffea.processor.RayExecutor` runs on a [Ray](https://docs.ray.io/) cluster.
 - {class}`~coffea.processor.TaskVineExecutor` leverages [TaskVine](https://cctools.readthedocs.io/en/latest/taskvine/) for opportunistic and heterogeneous workers.
 
 Each executor shares the same interface, making it easy to start locally and later connect to a remote resource manager.

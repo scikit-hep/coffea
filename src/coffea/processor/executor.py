@@ -17,7 +17,7 @@ from collections.abc import (
     Mapping,
     MutableMapping,
 )
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass, field
 from functools import partial
 from io import BytesIO
@@ -1081,12 +1081,37 @@ class ParslExecutor(ExecutorBase):
 
 
 def _ray_call(function, item):
-    return function(item)
+    try:
+        return function(item), None
+    except Exception as e:
+        # pickling drops the causes of an exception, but Runner looks at them
+        causes = _exception_chain(e)[1:]
+        try:
+            pickle.loads(cloudpickle.dumps(causes))
+        except Exception:
+            causes = []
+        e._causes = causes
+        raise
 
 
 def _ray_reduce(compression, *outputs):
     outputs = [out for out in outputs if out is not None]
-    return _reduce(compression)(outputs) if outputs else None
+    return _reduce(compression)(outputs) if outputs else None, None
+
+
+def _ray_exception(error, item) -> Exception:
+    """The exception that made a Ray task fail, with its causes and Ray's error,
+    which has the remote traceback, as the last cause"""
+    exception = getattr(error, "cause", None)
+    if not isinstance(exception, Exception):
+        # the worker died, for example from a segfault or lack of memory
+        exception = RuntimeError(
+            f"Work item {item} caused a {type(error).__name__} exception (likely a segfault or out-of-memory issue)"
+        )
+    chain = [exception, *getattr(exception, "_causes", []), error]
+    for effect, cause in zip(chain[:-1], chain[1:]):
+        effect.__cause__ = cause
+    return exception
 
 
 @dataclass
@@ -1107,16 +1132,11 @@ class RayExecutor(ExecutorBase):
         accumulator : Accumulatable
             An accumulator to collect the output of the function
         address : str, optional
-            Passed to ``ray.init`` if Ray isn't initialized yet. ``None`` (default)
-            starts a local Ray instance.
+            Address of the Ray cluster to connect to if Ray isn't initialized yet.
+            ``None`` (default) uses the ``RAY_ADDRESS`` environment variable if it is
+            set, and starts a local Ray instance otherwise.
         treereduction : int, optional
             Tree reduction factor for output accumulators (default: 20)
-        retries : int, optional
-            Number of times Ray resubmits a task whose worker died, and the number
-            of retries for failed tasks (default: 3)
-        remote_options : dict, optional
-            Extra options for every Ray task, passed to ``.options()``, for example
-            ``{"num_cpus": 1, "memory": 2 * 1024**3}``
         status : bool, optional
             If true (default), enable progress bar
         unit : str, optional
@@ -1126,17 +1146,35 @@ class RayExecutor(ExecutorBase):
         compression : int, optional
             Compress accumulator outputs in flight with LZ4, at level specified (default 1)
             Set to ``None`` for no compression.
+        recoverable : bool, optional
+            Instead of raising Exception right away, the exception is captured and returned
+            up for custom parsing. Already completed items will be returned as well.
+        retries : int, optional
+            Number of retries for failed tasks (default: 3). Also how many times Ray
+            resubmits a task whose worker died.
+        remote_options : dict, optional
+            Extra options for every Ray task, passed to ``.options()``, for example
+            ``{"num_cpus": 1, "memory": 2 * 1024**3}``
+        function_name : str, optional
+            Name of the tasks in the Ray dashboard
 
     Returns
     -------
-        out : tuple(Accumulatable, int)
-            ``(accumulator, 0)`` after the tree reduction completes.
+        out : tuple(Accumulatable, int | BaseException)
+            ``(accumulator, 0)`` after the tree reduction completes, or
+            ``(partial_accumulator, exception)`` when ``recoverable=True`` and
+            an exception was captured.
     """
 
     address: str | None = None
     treereduction: int = 20
+    recoverable: bool = False
     retries: int = 3
     remote_options: dict | None = None
+
+    def __post_init__(self):
+        if self.treereduction < 2:
+            raise ValueError("RayExecutor: treereduction should be at least 2.")
 
     def __call__(
         self,
@@ -1152,35 +1190,84 @@ class RayExecutor(ExecutorBase):
             ray.init(address=self.address)
         if self.compression is not None:
             function = _compression_wrapper(self.compression, function)
-        options = {"max_retries": self.retries, **(self.remote_options or {})}
-        call = ray.remote(_ray_call).options(**options)
-        reduce = ray.remote(_ray_reduce).options(**options)
 
+        # every task returns (output, None): getting the second tells if the task
+        # failed without fetching the output
+        options = {
+            "max_retries": self.retries,
+            **(self.remote_options or {}),
+            "num_returns": 2,
+        }
+        call = ray.remote(_ray_call).options(**{"name": self.function_name, **options})
+        reduce = ray.remote(_ray_reduce).options(**{"name": "reduce", **options})
         # the processor is part of function, so it goes to the object store
         # once instead of being serialized with every task
-        function_ref = ray.put(function)
-        work = [call.remote(function_ref, item) for item in items]
-        merged = work
-        while len(merged) > 1:
-            merged = [
-                reduce.remote(self.compression, *merged[i : i + self.treereduction])
-                for i in range(0, len(merged), self.treereduction)
-            ]
+        function = ray.put(function)
 
+        chunks, merges = {}, {}
+        # outputs are only referenced until they are merged, so that Ray can free them
+        outputs, exception = [], None
         with rich_bar() as progress:
             p_id = progress.add_task(
-                self.desc, total=len(work), unit=self.unit, disable=not self.status
+                self.desc, total=len(items), unit=self.unit, visible=self.status
             )
-            pending = work
-            while pending:
-                _, pending = ray.wait(
-                    pending, num_returns=len(pending), timeout=0.5, fetch_local=False
-                )
-                progress.update(p_id, completed=len(work) - len(pending), refresh=True)
-        out = ray.get(merged[0])
-        if self.compression is not None:
-            out = _decompress(out)
-        return accumulate([out], accumulator), 0
+            p_idm = progress.add_task(
+                "Merging", total=0, unit="merges", visible=self.status
+            )
+            try:
+                for item in items:
+                    output, done = call.remote(function, item)
+                    chunks[done] = output, item
+                while chunks or merges or len(outputs) > 1:
+                    while len(outputs) >= self.treereduction or (
+                        len(outputs) > 1 and not chunks and not merges
+                    ):
+                        batch = outputs[: self.treereduction]
+                        del outputs[: self.treereduction]
+                        output, done = reduce.remote(self.compression, *batch)
+                        merges[done] = output, "(output reducer)"
+                        del batch
+                        progress.update(p_idm, total=progress._tasks[p_idm].total + 1)
+
+                    running = [*chunks, *merges]
+                    ready, _ = ray.wait(running, num_returns=len(running), timeout=0.5)
+                    for done in ready:
+                        tasks, bar = (
+                            (chunks, p_id) if done in chunks else (merges, p_idm)
+                        )
+                        output, item = tasks.pop(done)
+                        try:
+                            ray.get(done)
+                        except ray.exceptions.RayError as e:
+                            with suppress(ray.exceptions.RayError):
+                                # Ray logs the errors of objects that nobody gets
+                                ray.get(output)
+                            if not self.recoverable:
+                                raise _ray_exception(e, item)
+                            exception = exception or _ray_exception(e, item)
+                        else:
+                            outputs.append(output)
+                            progress.update(bar, advance=1)
+                    progress.refresh()
+                    if exception is not None and chunks:
+                        traceback.print_exception(exception)
+                        print("Exception occurred, recovering progress...")
+                        self._cancel(chunks)
+            except BaseException:
+                self._cancel(chunks)
+                self._cancel(merges)
+                raise
+
+        merged = _decompress(ray.get(outputs[0])) if outputs else None
+        return accumulate([merged], accumulator), exception or 0
+
+    @staticmethod
+    def _cancel(tasks):
+        import ray
+
+        for done in tasks:
+            ray.cancel(done)
+        tasks.clear()
 
 
 class ParquetFileUprootShim:
