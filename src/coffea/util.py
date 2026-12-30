@@ -266,8 +266,23 @@ def _exception_chain(exc: BaseException) -> list[BaseException]:
     ret = []
     while isinstance(exc, BaseException):
         ret.append(exc)
+        if hasattr(exc, "_causes"):
+            return ret + exc._causes
         exc = exc.__cause__
     return ret
+
+
+def _keep_causes(exc: BaseException) -> None:
+    """Let ``_exception_chain`` find the causes of ``exc`` after it was pickled.
+
+    Pickling drops ``__cause__``, but keeps other attributes.
+    """
+    causes = _exception_chain(exc)[1:]
+    try:
+        cloudpickle.loads(cloudpickle.dumps(causes))
+    except Exception:
+        return
+    exc._causes = causes
 
 
 class SpeedColumn(ProgressColumn):
