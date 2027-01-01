@@ -183,3 +183,33 @@ def test_parsl_slurm_cfg(tmp_path):
     from coffea.processor.parsl.slurm_config import slurm_config
 
     print(slurm_config(work_dir=str(tmp_path)))
+
+
+def _tens_or_fail(x):
+    if x == 2:
+        raise ValueError("bad item")
+    return {"n": 10 * x}
+
+
+def test_parsl_map_only(tmp_path):
+    pytest.importorskip("parsl", minversion="0.7.2")
+    import parsl
+    from parsl.config import Config
+    from parsl.executors.threads import ThreadPoolExecutor
+
+    parsl.load(
+        Config(
+            executors=[ThreadPoolExecutor(max_threads=2)],
+            run_dir=str(tmp_path / "runinfo"),
+        )
+    )
+    try:
+        executor = processor.ParslExecutor(reduce=False, status=False)
+        assert executor([], _tens_or_fail, None) == ([], 0)
+        results, code = executor(list(range(3)), _tens_or_fail, None)
+        assert code == 0
+        assert [r.unwrap() for r in results[:2]] == [{"n": 0}, {"n": 10}]
+        assert isinstance(results[2].exception, ValueError)
+    finally:
+        parsl.dfk().cleanup()
+        parsl.clear()
