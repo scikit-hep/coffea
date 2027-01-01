@@ -98,7 +98,7 @@ that later iterations of your analysis can skip that step.
 :lineno-match:
 ```
 
-Be careful with this though. The cached pickle file is strictly larger than the input JSON fileset
+Be careful with this though. The cached JSON file is strictly larger than the input JSON fileset
 (due to the preprocessing generating more information) and it is only re-created if the JSON fileset
 is modified more recently than the cache file (or the cache file doesn't exist).
 Integration of preprocess caching into a future refactor of ``coffea`` is under-development,
