@@ -32,11 +32,13 @@ class RichProgressBar(ProgressBar):
         else:
             self.pbar = rich_bar()
         self.pbar.start()
+        try:
+            self.task = self.pbar.add_task(description, total=len(keys), unit=unit)
 
-        self.task = self.pbar.add_task(description, total=len(keys), unit=unit)
-
-        self._loop_runner = LoopRunner(loop=None)
-        self._loop_runner.run_sync(self.listen)
+            self._loop_runner = LoopRunner(loop=None)
+            self._loop_runner.run_sync(self.listen)
+        finally:
+            self.pbar.stop()
 
     @property
     def loop(self) -> IOLoop | None:
@@ -55,16 +57,19 @@ class RichProgressBar(ProgressBar):
         if status == "error":
             _, exception, _ = clean_exception(exception)
 
-            rtc = Traceback.from_exception(
-                type(exception),
-                exception,
-                exception.__traceback__,
-            )
-            self.pbar.console.print(rtc)
+            if exception is None:
+                # distributed reports a cancelled task as an error without exception
+                self.pbar.console.print("[red]A task was cancelled")
+            else:
+                rtc = Traceback.from_exception(
+                    type(exception),
+                    exception,
+                    exception.__traceback__,
+                )
+                self.pbar.console.print(rtc)
 
         if not remaining:
             self.pbar.update(self.task, total=all, completed=all)
-            self.pbar.stop()
 
     def _draw_bar(self, remaining, all, **kwargs):
         del kwargs

@@ -1,4 +1,5 @@
 import os.path as osp
+import threading
 import time
 
 import pyarrow
@@ -872,3 +873,22 @@ def test_parquet_align_row_groups(tmp_path):
     out = runner(fileset, processor_instance=NanoEventsProcessor(mode="virtual"))
     assert out["cutflow"]["ZJets_pt"] == 18
     assert out["cutflow"]["ZJets_mass"] == 6
+
+
+@pytest.mark.dask_client
+def test_dask_progress_cancelled_task(dask_client):
+    from distributed import Event
+
+    from coffea.processor._dask import progress
+    from coffea.util import rich_bar
+
+    never_set = Event("test_dask_progress_cancelled_task")
+    future = dask_client.submit(never_set.wait, 60)
+    bar = rich_bar()
+    timer = threading.Timer(0.5, future.cancel)
+    timer.start()
+    # must return, so that DaskExecutor gets to raise the real error
+    progress(future, progress_bar=bar)
+    timer.join()
+    never_set.set()
+    assert not bar.live.is_started
