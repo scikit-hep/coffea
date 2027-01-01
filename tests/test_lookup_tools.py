@@ -576,6 +576,21 @@ def test_dense_lookup():
     assert ak.to_list(lookup(a, a)) == [[1.0, 1.0], [1.0]]
 
 
+def test_dense_mapped_lookup_missing_bin():
+    from coffea.lookup_tools.dense_mapped_lookup import dense_mapped_lookup
+
+    lookup = dense_mapped_lookup(
+        axes=(np.array([0.0, 1.0, 2.0]),),
+        mapping=np.array([0, -1]),
+        formulas=np.array(["2.0", "9.5"]),
+        feval_dim=0,
+    )
+    values = np.array([0.5, 1.5])
+    with pytest.raises(ValueError, match="No correction was available"):
+        lookup(values)
+    assert np.all(lookup(values, ignore_missing=True) == np.array([2.0, 1.0]))
+
+
 def test_549(tests_directory):
     import awkward as ak
 
