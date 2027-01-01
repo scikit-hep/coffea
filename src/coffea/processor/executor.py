@@ -1219,6 +1219,20 @@ def _reused_root_file(file):
             file.file.array_cache.clear()
 
 
+def _extract_metadata(metadata_extractor: Callable, file) -> Mapping:
+    extracted = metadata_extractor(file)
+    if not isinstance(extracted, Mapping):
+        raise TypeError(
+            f"metadata_extractor must return a mapping, got {type(extracted).__name__}"
+        )
+    reserved = _PROTECTED_NAMES.intersection(extracted)
+    if reserved:
+        raise ValueError(
+            f"metadata_extractor returned the reserved keys {sorted(reserved)}, please rename them"
+        )
+    return extracted
+
+
 @dataclass
 class Runner:
     """A convenience wrapper to submit jobs for a file set
@@ -1488,6 +1502,7 @@ class Runner:
         align_clusters: bool,
         uproot_options: dict,
         item: FileMeta,
+        metadata_extractor: Callable | None = None,
     ) -> Accumulatable:
         uproot_options = dict(uproot_options)
         xrootdtimeout = uproot_options.pop("timeout", xrootdtimeout)
@@ -1503,6 +1518,8 @@ class Runner:
             if item.metadata:
                 metadata.update(item.metadata)
             metadata.update({"numentries": tree.num_entries, "uuid": file.file.fUUID})
+            if metadata_extractor is not None:
+                metadata.update(_extract_metadata(metadata_extractor, file))
             if align_clusters:
                 if isinstance(tree, uproot.behaviors.RNTuple.HasFields):
                     cluster_starts = [c.num_first_entry for c in tree.cluster_summaries]
@@ -1517,7 +1534,11 @@ class Runner:
         return out
 
     @staticmethod
-    def metadata_fetcher_parquet(item: FileMeta, align_row_groups: bool = False):
+    def metadata_fetcher_parquet(
+        item: FileMeta,
+        align_row_groups: bool = False,
+        metadata_extractor: Callable | None = None,
+    ):
         with ParquetFileContext(item.filename) as file:
             metadata = {}
             if item.metadata:
@@ -1528,6 +1549,9 @@ class Runner:
                     "uuid": hashlib.md5(item.filename.encode()).digest(),
                 }
             )
+            if metadata_extractor is not None:
+                file._get_handle()
+                metadata.update(_extract_metadata(metadata_extractor, file.filehandle))
             if align_row_groups:
                 metadata["row_groups"] = file.row_group_offsets
             out = set_accumulator(
@@ -1535,7 +1559,12 @@ class Runner:
             )
         return out
 
-    def _preprocess_fileset_root(self, fileset: dict, uproot_options: dict) -> None:
+    def _preprocess_fileset_root(
+        self,
+        fileset: dict,
+        uproot_options: dict,
+        metadata_extractor: Callable | None = None,
+    ) -> None:
         # this is a bit of an abuse of map-reduce but ok
         to_get = {
             filemeta
@@ -1563,13 +1592,16 @@ class Runner:
                     self.xrootdtimeout,
                     self.align_clusters,
                     uproot_options,
+                    metadata_extractor=metadata_extractor,
                 ),
                 use_result_type=self.use_result_type,
             )
             out, _ = pre_executor(to_get, closure, out)
             self._cache_and_populate(fileset, out)
 
-    def _preprocess_fileset_parquet(self, fileset: dict) -> None:
+    def _preprocess_fileset_parquet(
+        self, fileset: dict, metadata_extractor: Callable | None = None
+    ) -> None:
         # this is a bit of an abuse of map-reduce but ok
         to_get = {
             filemeta
@@ -1595,6 +1627,7 @@ class Runner:
                 partial(
                     self.metadata_fetcher_parquet,
                     align_row_groups=self.align_row_groups,
+                    metadata_extractor=metadata_extractor,
                 ),
                 use_result_type=self.use_result_type,
             )
@@ -1610,8 +1643,6 @@ class Runner:
         for filemeta in fileset:
             if filemeta in fetched:
                 filemeta.metadata = fetched[filemeta]
-            else:
-                filemeta.maybe_populate(self.metadata_cache)
 
     def _filter_badfiles(self, fileset: dict) -> list:
         final_fileset = []
@@ -1884,6 +1915,7 @@ class Runner:
         uproot_options: dict | None = {},
         iteritems_options: dict | None = {},
         trace: Callable | None = None,
+        metadata_extractor: Callable | None = None,
     ) -> Result | Accumulatable:
         """Run the processor_instance on a given fileset
 
@@ -1911,6 +1943,8 @@ class Runner:
                 See ``coffea.nanoevents.trace.trace`` for the default implementation.
                 When provided and preprocessing is needed, tracing is performed and takes
                 precedence over fileset-level ``preload``.
+            metadata_extractor : Callable, optional
+                Called once per file during preprocessing, see :meth:`preprocess`.
 
         Returns
         -------
@@ -1938,6 +1972,7 @@ class Runner:
                 uproot_options=uproot_options,
                 iteritems_options=iteritems_options,
                 trace=trace,
+                metadata_extractor=metadata_extractor,
             )
             if isinstance(result, Err):
                 return result
@@ -1961,6 +1996,7 @@ class Runner:
             uproot_options=uproot_options,
             iteritems_options=iteritems_options,
             trace=trace,
+            metadata_extractor=metadata_extractor,
         )
         if self.use_dataframes:
             return wrapped_out  # not wrapped anymore
@@ -1976,6 +2012,7 @@ class Runner:
         uproot_options: dict | None = {},
         trace: Callable | None = None,
         processor_instance: ProcessorABC | Callable | None = None,
+        metadata_extractor: Callable | None = None,
     ) -> Generator:
         """Preprocess the fileset and generate work items
 
@@ -2006,6 +2043,12 @@ class Runner:
             processor_instance : ProcessorABC or Callable, optional
                 The processor whose column access will be traced. Required when ``trace``
                 is provided.
+            metadata_extractor : Callable, optional
+                Called once per file with the open file: the uproot file for ROOT input,
+                and a ``pyarrow.parquet.ParquetFile`` for parquet input. The dict it
+                returns is added to that file's metadata, so it reaches
+                ``WorkItem.usermeta`` and ``events.metadata``. Every file is opened when
+                it is given, even if the metadata cache has it.
 
         Returns
         -------
@@ -2036,10 +2079,16 @@ class Runner:
                 fileset = self._limit_preprocess_files(
                     list(self._normalize_fileset(fileset, treename))
                 )
-                for filemeta in fileset:
-                    filemeta.maybe_populate(self.metadata_cache)
+                if metadata_extractor is None:
+                    # the cache doesn't keep what an extractor returned
+                    for filemeta in fileset:
+                        filemeta.maybe_populate(self.metadata_cache)
 
-                self._preprocess_fileset_root(fileset, uproot_options=uproot_options)
+                self._preprocess_fileset_root(
+                    fileset,
+                    uproot_options=uproot_options,
+                    metadata_extractor=metadata_extractor,
+                )
                 fileset = self._filter_badfiles(fileset)
 
                 if trace is not None:
@@ -2056,10 +2105,12 @@ class Runner:
                     raise NotImplementedError(
                         "fileset-level 'preload' is not supported for parquet input"
                     )
-                for filemeta in fileset:
-                    filemeta.maybe_populate(self.metadata_cache)
+                if metadata_extractor is None:
+                    # the cache doesn't keep what an extractor returned
+                    for filemeta in fileset:
+                        filemeta.maybe_populate(self.metadata_cache)
 
-                self._preprocess_fileset_parquet(fileset)
+                self._preprocess_fileset_parquet(fileset, metadata_extractor)
                 fileset = self._filter_badfiles(fileset)
 
         return self._chunk_generator(fileset, treename)
@@ -2073,6 +2124,7 @@ class Runner:
         uproot_options: dict | None = {},
         iteritems_options: dict | None = {},
         trace: Callable | None = None,
+        metadata_extractor: Callable | None = None,
     ) -> Result | Accumulatable:
         """Run the processor_instance on a given fileset
 
@@ -2108,6 +2160,8 @@ class Runner:
                 See ``coffea.nanoevents.trace.trace`` for the default implementation.
                 When provided and preprocessing is needed, tracing is performed and takes
                 precedence over fileset-level ``preload``.
+            metadata_extractor : Callable, optional
+                Called once per file during preprocessing, see :meth:`preprocess`.
 
         Returns
         -------
@@ -2134,6 +2188,7 @@ class Runner:
                 uproot_options=uproot_options,
                 iteritems_options=iteritems_options,
                 trace=trace,
+                metadata_extractor=metadata_extractor,
             )
         try:
             return Ok(
@@ -2144,6 +2199,7 @@ class Runner:
                     uproot_options=uproot_options,
                     iteritems_options=iteritems_options,
                     trace=trace,
+                    metadata_extractor=metadata_extractor,
                 )
             )
         except Exception as e:
@@ -2194,6 +2250,7 @@ class Runner:
         uproot_options: dict | None = {},
         iteritems_options: dict | None = {},
         trace: Callable | None = None,
+        metadata_extractor: Callable | None = None,
     ) -> Accumulatable:
         with self._auto_dask_client():
             try:
@@ -2204,6 +2261,7 @@ class Runner:
                     uproot_options=uproot_options,
                     iteritems_options=iteritems_options,
                     trace=trace,
+                    metadata_extractor=metadata_extractor,
                 )
             finally:
                 # executors that process chunks in this thread leave the last file open
@@ -2229,6 +2287,7 @@ class Runner:
         uproot_options: dict | None = {},
         iteritems_options: dict | None = {},
         trace: Callable | None = None,
+        metadata_extractor: Callable | None = None,
     ) -> Accumulatable:
         if uproot_options is None:
             uproot_options = {}
@@ -2262,6 +2321,7 @@ class Runner:
                 treename=treename,
                 uproot_options=uproot_options,
                 trace=trace,
+                metadata_extractor=metadata_extractor,
                 processor_instance=processor_instance,
             )
 
