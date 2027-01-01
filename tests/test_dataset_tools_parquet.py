@@ -4,7 +4,7 @@ import awkward
 import pytest
 
 from coffea.dataset_tools import preprocess
-from coffea.dataset_tools.filespec import DataGroupSpec
+from coffea.dataset_tools.filespec import DataGroupSpec, ParquetFileSpec
 from coffea.dataset_tools.preprocess import get_parquet_form_uuid_steps
 from coffea.util import decompress_form
 
@@ -77,6 +77,19 @@ def test_get_parquet_form_uuid_steps_empty_file(use_row_groups):
     )
     assert out[0]["num_entries"] == 0
     assert awkward.to_list(out[0]["steps"]) == [[0, 0]]
+
+
+def test_get_parquet_form_uuid_steps_no_inverted_steps(tmp_path):
+    fp = tmp_path / "tiny.parquet"
+    awkward.to_parquet(awkward.Array({"x": list(range(13))}), fp)
+    out = get_parquet_form_uuid_steps(
+        _normed(str(fp)),
+        step_size=2,
+        use_row_groups=False,
+    )
+    steps = awkward.to_list(out[0]["steps"])
+    assert steps == [[0, 3], [3, 6], [6, 9], [9, 12], [12, 13]]
+    ParquetFileSpec(steps=steps)
 
 
 def test_get_parquet_form_uuid_steps_save_form():

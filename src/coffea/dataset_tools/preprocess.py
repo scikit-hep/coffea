@@ -33,6 +33,23 @@ from coffea.util import (
 )
 
 
+def _compute_non_aligned_steps(
+    num_entries: int, target_step_size: int
+) -> numpy.ndarray:
+    """Partition ``num_entries`` into contiguous ``[start, stop]`` steps near ``target_step_size``."""
+    if num_entries <= 0:
+        return numpy.array([[0, 0]], dtype="int64")
+    n_steps_target = max(round(num_entries / target_step_size), 1)
+    actual_step_size = math.ceil(num_entries / n_steps_target)
+    return numpy.array(
+        [
+            [start, min(start + actual_step_size, num_entries)]
+            for start in range(0, num_entries, actual_step_size)
+        ],
+        dtype="int64",
+    )
+
+
 def get_steps(
     normed_files: awkward.Array | dask_awkward.Array,
     step_size: int | None = None,
@@ -176,18 +193,7 @@ def get_steps(
                     )
 
             else:
-                n_steps_target = max(round(num_entries / target_step_size), 1)
-                actual_step_size = math.ceil(num_entries / n_steps_target)
-                out = numpy.array(
-                    [
-                        [
-                            i * actual_step_size,
-                            min((i + 1) * actual_step_size, num_entries),
-                        ]
-                        for i in range(n_steps_target)
-                    ],
-                    dtype="int64",
-                )
+                out = _compute_non_aligned_steps(num_entries, target_step_size)
 
             out_uuid = file_uuid
             out_steps = out.tolist()
@@ -702,18 +708,7 @@ def get_parquet_form_uuid_steps(
                         f"step size: {target_step_size}!"
                     )
             else:
-                n_steps_target = max(round(num_entries / target_step_size), 1)
-                actual_step_size = math.ceil(num_entries / n_steps_target)
-                out = numpy.array(
-                    [
-                        [
-                            i * actual_step_size,
-                            min((i + 1) * actual_step_size, num_entries),
-                        ]
-                        for i in range(n_steps_target)
-                    ],
-                    dtype="int64",
-                )
+                out = _compute_non_aligned_steps(num_entries, target_step_size)
 
             out_uuid = file_uuid
             out_steps = out.tolist()

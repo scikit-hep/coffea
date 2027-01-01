@@ -23,6 +23,10 @@ from coffea.dataset_tools import (
 )
 from coffea.dataset_tools.filespec import (
     DataGroupSpec,
+    ROOTFileSpec,
+)
+from coffea.dataset_tools.preprocess import (
+    get_steps,
 )
 from coffea.nanoevents import BaseSchema, NanoAODSchema
 from coffea.processor.test_items import NanoEventsProcessor, NanoTestProcessor
@@ -1508,3 +1512,25 @@ def test_hash_fileset_accepts_frozenset_preload():
     fs1 = {"A": {"preload": frozenset({"a", "b"}), "files": {"/p/a.root": "Events"}}}
     fs2 = {"A": {"preload": ["a", "b"], "files": {"/p/a.root": "Events"}}}
     assert hash_fileset(fs1) == hash_fileset(fs2)
+
+
+def test_get_steps_no_inverted_steps(tmp_path):
+    fp = tmp_path / "tiny.root"
+    with uproot.recreate(fp) as f:
+        f["Events"] = {"x": list(range(13))}
+
+    normed = awkward.Array(
+        [
+            {
+                "file": str(fp),
+                "object_path": "Events",
+                "steps": None,
+                "num_entries": None,
+                "uuid": None,
+            }
+        ]
+    )
+    out = dask.compute(get_steps(normed, step_size=2, align_clusters=False))[0]
+    steps = awkward.to_list(out[0]["steps"])
+    assert steps == [[0, 3], [3, 6], [6, 9], [9, 12], [12, 13]]
+    ROOTFileSpec(object_path="Events", steps=steps)
