@@ -1073,6 +1073,35 @@ def test_packed_selection_cutflow_extended(weighted, commonmasked, withcategoric
             assert np.all(np.isclose(counts[1:-1], c))
 
 
+@pytest.mark.parametrize("scale", [None, 2.5])
+@pytest.mark.parametrize("commonmask", [None, np.arange(10) > 0])
+def test_weighted_yieldhist_variances(scale, commonmask):
+    from coffea.analysis_tools import PackedSelection, Weights
+
+    w = np.arange(1.0, 11.0)
+    weights = Weights(10)
+    weights.add("w", w)
+    one, two = np.arange(10) < 6, np.arange(10) % 2 == 0
+    selection = PackedSelection()
+    selection.add_multiple({"one": one, "two": two})
+
+    kwargs = {"weights": weights, "commonmask": commonmask}
+    hnminusone, _ = selection.nminusone("one", "two", **kwargs).yieldhist(scale=scale)
+    honecut, hcutflow, _ = selection.cutflow("one", "two", **kwargs).yieldhist(
+        scale=scale
+    )
+
+    everything = np.ones(10, dtype=bool)
+    w = w * (scale or 1) * (everything if commonmask is None else commonmask)
+    for h, masks in (
+        (hnminusone, [everything, two, one, one & two]),
+        (honecut, [everything, one, two]),
+        (hcutflow, [everything, one, one & two]),
+    ):
+        assert np.allclose(h.values(), [np.sum(w[m]) for m in masks])
+        assert np.allclose(h.variances(), [np.sum(w[m] ** 2) for m in masks])
+
+
 @pytest.mark.parametrize("optimization_enabled", [True, False])
 @pytest.mark.parametrize("dtype", ["uint16", "uint32", "uint64"])
 def test_packed_selection_basic_dak(optimization_enabled, dtype):

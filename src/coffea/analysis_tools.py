@@ -919,6 +919,14 @@ class CutflowToNpz:
         self._saver(self._file, **to_save)
 
 
+def _fill_weighted_yields(h, weight, masks):
+    """Fill bin ``i`` with the weights of the events in ``masks[i]``, one by one so
+    that the variances are ``sum(w**2)``"""
+    for i, mask in enumerate(masks):
+        selected = weight[mask]
+        h.fill(numpy.full(len(selected), i), weight=selected)
+
+
 class NminusOne:
     """Object to be returned by PackedSelection.nminusone()"""
 
@@ -1190,10 +1198,15 @@ class NminusOne:
             axes.append(hist.storage.Weight())
         if not self._delayed_mode and not do_categorical:
             h = hist.Hist(*axes)
-            weighttofill = self._wgtev if do_weighted else self._nev
-            if do_scaled:
-                weighttofill = [wgt * scale for wgt in weighttofill]
-            h.fill(numpy.arange(len(labels), dtype=int), weight=weighttofill)
+            if do_weighted:
+                weight = self._weights.weight(self._weightsmodifier)
+                if do_scaled:
+                    weight = weight * scale
+                initial = self._commonmask if do_commonmasked else slice(None)
+                _fill_weighted_yields(h, weight, [initial, *self._masks])
+            else:
+                nev = [n * scale for n in self._nev] if do_scaled else self._nev
+                h.fill(numpy.arange(len(labels), dtype=int), weight=nev)
         elif self._delayed_mode and not do_categorical:
             dask_awkward = _import_dask_awkward()
 
@@ -1768,13 +1781,20 @@ class Cutflow:
             honecut = hist.Hist(*axes)
             hcutflow = honecut.copy()
             hcutflow.axes.name = ("cutflow",)
-            weightonecut = self._wgtevonecut if do_weighted else self._nevonecut
-            weightcutflow = self._wgtevcutflow if do_weighted else self._nevcutflow
-            if do_scaled:
-                weightonecut = [wgt * scale for wgt in weightonecut]
-                weightcutflow = [wgt * scale for wgt in weightcutflow]
-            honecut.fill(numpy.arange(len(labels), dtype=int), weight=weightonecut)
-            hcutflow.fill(numpy.arange(len(labels), dtype=int), weight=weightcutflow)
+            if do_weighted:
+                weight = self._weights.weight(self._weightsmodifier)
+                if do_scaled:
+                    weight = weight * scale
+                initial = self._commonmask if do_commonmasked else slice(None)
+                _fill_weighted_yields(honecut, weight, [initial, *self._masksonecut])
+                _fill_weighted_yields(hcutflow, weight, [initial, *self._maskscutflow])
+            else:
+                nevonecut, nevcutflow = self._nevonecut, self._nevcutflow
+                if do_scaled:
+                    nevonecut = [n * scale for n in nevonecut]
+                    nevcutflow = [n * scale for n in nevcutflow]
+                honecut.fill(numpy.arange(len(labels), dtype=int), weight=nevonecut)
+                hcutflow.fill(numpy.arange(len(labels), dtype=int), weight=nevcutflow)
         elif self._delayed_mode and not do_categorical:
             dask_awkward = _import_dask_awkward()
 
