@@ -1,5 +1,6 @@
 import os.path as osp
 import time
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 import pyarrow
 import pytest
@@ -542,6 +543,25 @@ def test_use_result_type_matches_through_exception_chain():
     )
     assert isinstance(result, Err), f"Expected Err, got {result!r}"
     assert result.exception is head
+
+
+def _missing_file(events):
+    raise FileNotFoundError("gone")
+
+
+@pytest.mark.parametrize("pool", [ThreadPoolExecutor, ProcessPoolExecutor])
+def test_futures_executor_keeps_exception_cause(pool):
+    run = processor.Runner(
+        executor=processor.FuturesExecutor(pool=pool, retries=0),
+        schema=schemas.NanoAODSchema,
+        chunksize=10,
+        use_result_type=True,
+        skipbadfiles=(FileNotFoundError,),
+    )
+    # the Runner raises "Failed processing file" from the FileNotFoundError
+    result = run(_good_fileset, processor_instance=_missing_file)
+    assert result.is_err()
+    assert "Failed processing file" in str(result.exception)
 
 
 def test_use_result_type_requires_skipbadfiles():

@@ -39,7 +39,14 @@ from cachetools import LRUCache
 
 from ..nanoevents import NanoEventsFactory, schemas
 from ..nanoevents.util import key_to_tuple
-from ..util import _exception_chain, _hash, _import_dask, _import_distributed, rich_bar
+from ..util import (
+    _exception_chain,
+    _hash,
+    _import_dask,
+    _import_distributed,
+    _keep_causes,
+    rich_bar,
+)
 from .accumulator import Accumulatable, accumulate, set_accumulator
 from .checkpointer import CheckpointerABC
 from .processor import ProcessorABC
@@ -745,7 +752,7 @@ class FuturesExecutor(ExecutorBase):
                     merged = _wait_for_merges(FH, self)
                     return accumulate([_decompress(merged), accumulator]), e
                 else:
-                    raise e from None
+                    raise
 
         if isinstance(self.pool, concurrent.futures.Executor):
             with ExitStack() as stack:
@@ -1105,7 +1112,7 @@ class ParslExecutor(ExecutorBase):
                 merged = _wait_for_merges(FH, self)
                 return accumulate([_decompress(merged), accumulator]), e
             else:
-                raise e from None
+                raise
         finally:
             if cleanup:
                 parsl.dfk().cleanup()
@@ -1413,6 +1420,7 @@ class Runner:
             except Exception as e:
                 if retries == retry_count:
                     chain = _exception_chain(e)
+                    _keep_causes(e)
                     if skipbadfiles and any(isinstance(c, skipbadfiles) for c in chain):
                         if use_result_type:
                             # surface the exception instead of silently skipping
