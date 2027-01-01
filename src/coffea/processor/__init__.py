@@ -19,6 +19,7 @@ from .executor import (
     IterativeExecutor,
     Ok,
     ParslExecutor,
+    RayExecutor,
     Result,
     Runner,
 )
@@ -31,6 +32,7 @@ __all__ = [
     "FuturesExecutor",
     "DaskExecutor",
     "ParslExecutor",
+    "RayExecutor",
     "TaskVineExecutor",
     "Runner",
     "CheckpointerABC",

@@ -17,6 +17,7 @@ Each executor implements the same interface and is consumed by {class}`coffea.pr
 - `FuturesExecutor`: uses `concurrent.futures` pools to fan out work across local CPU cores.
 - `DaskExecutor`: connects to a [Dask Distributed](https://distributed.dask.org/en/latest/) cluster for interactive or batch workloads.
 - `ParslExecutor`: targets HPC facilities via [Parsl](https://parsl-project.org/).
+- `RayExecutor`: runs on a [Ray](https://docs.ray.io/) cluster, or on a local Ray instance.
 - `TaskVineExecutor`: dispatches work to opportunistic and heterogeneous resources managed by [TaskVine](https://cctools.readthedocs.io/en/latest/taskvine/).
 
 All executors accept the same arguments when invoked by {class}`~coffea.processor.Runner`, making it easy to prototype locally and scale out later. The snippets below assume that `fileset` and `my_processor`
@@ -99,6 +100,26 @@ runner = processor.Runner(executor=executor, schema=NanoAODSchema)
 
 result = runner(fileset, processor_instance=my_processor)
 ```
+
+### RayExecutor
+
+{class}`~coffea.processor.RayExecutor` runs each chunk as a [Ray](https://docs.ray.io/) task on the Ray cluster you are connected to. Connect with `ray.init` first, for example to a Ray cluster at an analysis facility, much like creating a Dask `Client`. Otherwise the executor connects to `address`, or to the `RAY_ADDRESS` environment variable, and starts a local Ray instance if neither is set.
+
+```python
+import ray
+from coffea import processor
+from coffea.nanoevents import NanoAODSchema
+
+ray.init(address="ray://ray-head:10001")
+
+runner = processor.Runner(
+    executor=processor.RayExecutor(remote_options={"num_cpus": 1}),
+    schema=NanoAODSchema,
+)
+result = runner(fileset, processor_instance=my_processor)
+```
+
+The workers need the same Python, Ray and coffea versions as your session. Send your own modules to them with a [runtime environment](https://docs.ray.io/en/latest/ray-core/handling-dependencies.html), such as `ray.init(..., runtime_env={"working_dir": "."})`.
 
 ### TaskVineExecutor
 

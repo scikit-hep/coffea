@@ -47,6 +47,7 @@ In particular, all of the [distributed executors](./concepts.md#distributed-exec
 The necessary dependencies can be installed easily via ``pip`` using the setuptools [optional dependencies](https://setuptools.pypa.io/en/latest/userguide/dependency_management.html#optional-dependencies) facility:
 
    - [parsl](https://parsl-project.org/) distributed executor: ``pip install coffea[parsl]``
+   - [Ray](https://docs.ray.io/) distributed executor: ``pip install coffea[ray]``
    - [dask](https://distributed.dask.org/en/latest/) distributed executor: ``pip install coffea[dask]``
    - [dask-awkward](https://dask-awkward.readthedocs.io/en/stable/) and [dask-histogram](https://dask-histogram.readthedocs.io/en/stable/) support: ``pip install coffea[dask-awkward]``
    - [TaskVine](https://ccl.cse.nd.edu/software/taskvine/) distributed executor: see the installation guide in their docs and use the `TaskVineExecutor` in coffea.
